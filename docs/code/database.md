@@ -33,13 +33,13 @@ Imports nothing from the package.
 
 ### migrations/
 
-- `MIGRATIONS` - the ordered list, so far only `m0001_baseline` (every table below). `migrate(connection, path)` applies each missing one in its own transaction and records it in `schema_migrations`; safe with several processes starting together; refuses a database with a version it does not know; copies an existing database first (`<db>.before-migration-NNNN`, two kept). `status(connection)` - (version, expected).
+- `MIGRATIONS` - the ordered list: `m0001_baseline` (every table below), `m0002_account_numbers` (makes `users.id` `AUTOINCREMENT`). `migrate(connection, path)` applies each missing one in its own transaction and records it in `schema_migrations`; safe with several processes starting together; refuses a database with a version it does not know; copies an existing database first (`<db>.before-migration-NNNN`, two kept). `status(connection)` - (version, expected).
 
-## Tables (m0001)
+## Tables (m0001, m0002)
 
 | Table | Holds | Notes |
 | --- | --- | --- |
-| `users`, `user_settings`, `app_settings` | accounts, per-account JSON settings, app-wide settings (`oauth_config`) | `(oauth_provider, oauth_subject)` unique when linked; `auth_subject` (unique where not empty): the master's account id in slave mode |
+| `users`, `user_settings`, `app_settings` | accounts, per-account JSON settings, app-wide settings (`oauth_config`) | `(oauth_provider, oauth_subject)` unique when linked; `auth_subject` (unique where not empty): the master's account id in slave mode; `users.id` is `AUTOINCREMENT` (m0002) |
 | `login_failures` | failed password sign-ins: `ip`, `username`, `failed_at` | indexes per address and per username ([auth.md](auth.md)) |
 | `series` | the works: titles, `authors`, `genres` (comma lists), `demographic`, `status`, `original_volumes`, `start_year`, `anilist_id`, picture | `created_by` SET NULL when the account goes |
 | `editions` | a series' publications: `title` (printed, if it differs), `label` (Perfect Edition), `publisher`, `language` (ISO 639-1), `format`, `status`, `volume_count`, `list_price` + `currency` | `series_id` NOT NULL; no cascade: deleting is done in code ([catalog.md](catalog.md)) |
@@ -63,4 +63,5 @@ Deleting an account therefore needs no code beyond `DELETE FROM users`.
 ## Decisions and assumptions
 
 - One baseline with every table, including what Figures added in later migrations (login throttle, `auth_subject`): there is no older Ophir Mangas database to upgrade. From the first release on, a schema change is a new migration.
+- An account number is never given out twice (m0002): sessions, the shared sign-in cookie and a slave's `auth_subject` name an account by nothing but its number.
 - Every user-entered amount is in EUR; a list price keeps the currency it was published in (yen for a Japanese edition) and counts towards the collection's value only in euros.
