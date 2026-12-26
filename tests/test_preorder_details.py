@@ -40,7 +40,6 @@ def copies():
 
 # ---- An order that has arrived ------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-2: jedes Speichern einer angekommenen Vorbestellung legt das gebuchte Exemplar neu an, Zustand, Beilagen, Aufbewahrungsort und Notizen sind weg")
 def test_saving_an_arrived_order_leaves_what_was_entered_on_its_copy(client):
     arrived = order(client, status="delivered", price=240, shipping=20, shop="AmiAmi", ordered_at="2025-10-01")
     client.patch(f"/api/collection/{arrived['booked_entry_ids'][0]}", json={"condition": "reading_marks", "first_printing": False, "extras": "Farbseite, Postkarte",
@@ -50,7 +49,6 @@ def test_saving_an_arrived_order_leaves_what_was_entered_on_its_copy(client):
     assert copies() == before
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-2: ein verkauftes und aus der Sammlung entferntes Exemplar steht nach dem Speichern seiner Vorbestellung wieder in der Sammlung")
 def test_a_copy_taken_out_of_the_collection_stays_out(client):
     arrived = order(client, status="delivered", price=240, ordered_at="2025-10-01")
     client.delete(f"/api/collection/{arrived['booked_entry_ids'][0]}")

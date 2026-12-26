@@ -68,6 +68,28 @@ def test_arrival_books_the_copies_into_the_collection_and_back_out(client):
     assert back["delivered_at"] is None and query("SELECT COUNT(*) n FROM collection_entries")[0]["n"] == 0
 
 
+def test_editing_an_arrived_order_keeps_what_was_entered_on_the_copy(client):
+    preorder = order(client, quantity=2, order_number="A-123", ordered_at="2025-10-01", status="delivered")
+    entry_id = preorder["booked_entry_ids"][0]
+    client.patch(f"/api/collection/{entry_id}", json={"condition": "very_good", "location": "Regal 2", "notes": "signiert", "extras": "Postkarte",
+                                                      "first_printing": False, "quantity": 1})
+    before = query("SELECT * FROM collection_entries")
+    # The dialog always sends every field, changed or not.
+    form = {key: preorder[key] for key in ("status", "expected_release", "shop", "order_number", "ordered_at", "quantity", "price", "shipping", "paid", "notes")}
+    client.patch(f"/api/preorders/{preorder['id']}", json={**form, "tracking": "JP123"})
+    assert query("SELECT * FROM collection_entries") == before
+    # A correction reaches the copy, and only that.
+    client.patch(f"/api/preorders/{preorder['id']}", json={**form, "shipping": 40, "shop": "Manga Mafia"})
+    entry = query("SELECT * FROM collection_entries")[0]
+    assert (entry["id"], entry["purchase_price"], entry["shop"]) == (entry_id, 140, "Manga Mafia")
+    assert (entry["condition"], entry["location"], entry["notes"], entry["quantity"]) == ("very_good", "Regal 2", "signiert", 1)
+    assert (entry["extras"], entry["first_printing"]) == ("Postkarte", 0)
+    # A copy taken out of the collection stays out.
+    client.delete(f"/api/collection/{entry_id}")
+    client.patch(f"/api/preorders/{preorder['id']}", json={**form, "shipping": 50})
+    assert query("SELECT * FROM collection_entries") == []
+
+
 def test_deleting_an_arrived_preorder_keeps_the_copies(client):
     preorder = order(client)
     client.patch(f"/api/preorders/{preorder['id']}", json={"status": "delivered"})
