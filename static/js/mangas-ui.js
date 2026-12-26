@@ -847,7 +847,7 @@ async function openPreorderDialog(volume,preorder=null,prefill={}){
     try{
       if(preorder)await patch(`/api/preorders/${preorder.id}`,values);
       else await post('/api/preorders',{volume_id:volume.volume_id??volume.id,...values});
-      closeDialog();toast(values.status==='delivered'?'Angekommen – in die Sammlung gebucht':preorder?'Vorbestellung gespeichert':'Vorbestellung angelegt');state.suggestions=null;afterChange();
+      closeDialog();toast(values.status==='delivered'&&preorder?.status!=='delivered'?'Angekommen – in die Sammlung gebucht':preorder?'Vorbestellung gespeichert':'Vorbestellung angelegt');state.suggestions=null;afterChange();
     }catch(error){toast(error.message)}
   };
   $('#preorder-delete',modal)?.addEventListener('click',async()=>{
