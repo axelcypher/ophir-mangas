@@ -16,9 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import now_iso
-from . import m0001_baseline
+from . import m0001_baseline, m0002_account_numbers
 
-MIGRATIONS = [m0001_baseline]
+MIGRATIONS = [m0001_baseline, m0002_account_numbers]
 
 BACKUPS_KEPT = 2
 
