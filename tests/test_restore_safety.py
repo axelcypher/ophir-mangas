@@ -405,6 +405,15 @@ def test_two_series_of_the_same_title_keep_their_own_volumes(client):
     assert {row["notes"]: row["volume_id"] for row in query("SELECT * FROM collection_entries")} == {"zweite": volume, "erste": 12}
 
 
+def test_replaced_copies_of_a_merged_volume_come_back_to_the_other(client, admin):
+    double = client.post("/api/volumes", json={"edition_id": SPY_DE, "number": 9}).get_json()["id"]
+    client.post("/api/collection", json={"volume_id": double, "notes": "wertvoll"})
+    answer = apply(client, {"format": "ophir-mangas-backup", "series": [], "editions": [], "volumes": [], "collection": []}, "replace")
+    assert admin.post("/api/admin/catalog/merge", json={"kind": "volumes", "source": double, "target": 12}).status_code == 200
+    assert "skipped" not in undo(client, answer).get_json()
+    assert query("SELECT volume_id,notes FROM collection_entries") == [{"volume_id": 12, "notes": "wertvoll"}]
+
+
 def test_the_rest_of_a_replaced_collection_comes_back_when_a_volume_is_gone(client):
     gone = client.post("/api/volumes", json={"edition_id": AOT_DE, "number": 99}).get_json()["id"]
     client.post("/api/collection", json={"volume_id": gone})

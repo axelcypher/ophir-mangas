@@ -209,6 +209,14 @@ def merge_volumes(connection, source, target):
     connection.execute("DELETE FROM volume_reads WHERE volume_id=?1 AND user_id IN (SELECT user_id FROM volume_reads WHERE volume_id=?2)",
                        (source, target))
     connection.execute("UPDATE volume_reads SET volume_id=? WHERE volume_id=?", (target, source))
+    # Copies a restore replaced come back to the target when it is undone.
+    for operation in connection.execute("SELECT id,changes FROM import_operations WHERE undone_at IS NULL").fetchall():
+        changes = jload(operation["changes"], {}) or {}
+        moved = [row for row in changes.get("replaced") or [] if row["volume_id"] == source]
+        for row in moved:
+            row["volume_id"] = target
+        if moved:
+            connection.execute("UPDATE import_operations SET changes=? WHERE id=?", (json.dumps(changes), operation["id"]))
     connection.execute("DELETE FROM volumes WHERE id=?", (source,))
 
 
