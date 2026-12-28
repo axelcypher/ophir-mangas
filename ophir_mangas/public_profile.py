@@ -184,4 +184,4 @@ def public_image(slug, table, entry_id):
     owner = public_owner(slug)
     if not owner or not shared_image(owner[0], owner[1], table, entry_id):
         return Response(status=404)
-    return serve_image(table, entry_id, "full" if request.args.get("size") == "full" else "thumb")
+    return serve_image(table, entry_id, "public" if request.args.get("size") == "full" else "thumb")

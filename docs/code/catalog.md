@@ -41,7 +41,7 @@ The shared catalogue in three levels (docs/adr/0001): `catalog.py` holds the rul
 | GET/POST | `/api/volumes/<id>`, `/api/volumes` | Detail: the item plus the account's `entries`, `preorders`, `lists`, `prices`, `owners`, `previous_id`/`next_id` in the edition, `edition` summary, `can_delete` / create (`edition_id`; list price and currency from the edition unless given; `market_value` adds a first value). |
 | PATCH/DELETE | `/api/volumes/<id>` | Update (also `edition_id`) / delete, only unused, by its creator or an admin. |
 | GET | `/api/volumes/by-isbn/<isbn>` | The volume of a scanned barcode; 404 `{error, isbn}` when the catalogue lacks it. |
-| GET | `/api/search?q=&limit=` | Quick search: `{editions, volumes}`; volumes for an ISBN (matched on its last ten digits) or a query with a digit. |
+| GET | `/api/search?q=&limit=` | Quick search: `{editions, volumes}`; volumes for an ISBN (matched on its last ten digits) or a query with a digit, the volume with that number first. |
 | GET | `/api/catalog/suggestions` | Autocomplete: publishers, formats, labels, variants, authors, genres, the account's shops and storage places, currencies, languages. |
 
 ### images.py
@@ -52,7 +52,7 @@ The shared catalogue in three levels (docs/adr/0001): `catalog.py` holds the rul
 | GET | `/images/<series|volumes>/<id>/thumb` | login | WebP, 480 px wide, made on first use. |
 | POST/DELETE | `/api/<series|volumes>/<id>/image` | login | Multipart `file` or JSON `{url}`; 400 for anything Pillow cannot read as JPEG/PNG/WebP/GIF/AVIF or above 15 MB / clears the picture (the file stays, it may be shared). |
 
-- `store_image(bytes)`, `download_image(url)`, `ensure_image(connection, table, entry)` (a pending `image_url` fetched on first view, a failed one not again for 600 s), `serve_image(table, id, size)` (also the public profile), `try_image(connection, table, id, url)`.
+- `store_image(bytes)`, `download_image(url)`, `ensure_image(connection, table, entry)` (a pending `image_url` fetched on first view, a failed one not again for 600 s), `serve_image(table, id, size)` (also the public profile), `try_image(connection, table, id, url)` (a new entry), `change_image(current, fields)` (a changed `image_url`: fetched before anything is written; when that fails, a picture the entry has stays with its link and the failure comes back as `image_error`).
 
 ### prices.py
 

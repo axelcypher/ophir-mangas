@@ -143,7 +143,6 @@ def test_an_answer_out_of_shape_costs_a_warning_and_nothing_else(lookup, source,
     assert any("unlesbare Antwort" in warning for warning in result["warnings"])
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-9: bricht eine Quelle mitten in der Antwort ab, endet das Nachschlagen mit Fehler 500, statt mit den übrigen Quellen weiterzumachen")
 def test_a_source_that_breaks_off_costs_a_warning_and_nothing_else(client, monkeypatch):
     monkeypatch.setattr(ophir_mangas.fetch, "public_address", lambda host: True)
     with local_web() as web:

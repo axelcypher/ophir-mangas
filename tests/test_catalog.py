@@ -187,6 +187,15 @@ def test_an_isbn_finds_its_volume(client):
     assert missing.status_code == 404 and missing.get_json()["isbn"] == "9783770430055"
 
 
+def test_the_quick_search_finds_a_volume_by_its_number_or_isbn(client):
+    def volumes(q):
+        return [row["id"] for row in client.get("/api/search", query_string={"q": q}).get_json()["volumes"]]
+    assert volumes("Frieren 2") == [9]
+    # Every German "Attack on Titan" has a 5 in its ISBN; the two with the number 5 come first.
+    assert volumes("Attack 5")[:2] == [5, 6]
+    assert volumes("9783770430024") == volumes("978-3-7704-3002-4") == [9]
+
+
 def test_suggestions_offer_what_the_catalogue_and_the_account_use(client):
     own(client, 1, shop="Thalia", location="Regal 2")
     suggestions = client.get("/api/catalog/suggestions").get_json()

@@ -42,7 +42,7 @@ async function applyBackup(){
     closeOverlay('import-modal');
     const created=result.series_created+result.editions_created+result.volumes_created;
     const parts=[plural(result.collection,'Sammlungseintrag','Sammlungseinträge'),plural(result.reads,'gelesener Band','gelesene Bände'),plural(result.preorders,'Vorbestellung','Vorbestellungen'),plural(result.watchlist_entries,'Wunschlisteneintrag','Wunschlisteneinträge'),created&&`${created} neue Katalogeinträge`].filter(Boolean);
-    toast(`Wiederhergestellt: ${parts.join(' · ')}`,'Rückgängig',async()=>{await post(`/api/import/${result.operation_id}/undo`,{});toast('Wiederherstellung rückgängig gemacht');await refreshCounts();refreshCurrentView()});
+    toast(`Wiederhergestellt: ${parts.join(' · ')}`,'Rückgängig',async()=>{const {skipped}=await post(`/api/import/${result.operation_id}/undo`,{});toast(`Wiederherstellung rückgängig gemacht${skipped?` · ${plural(skipped,'Eintrag kam','Einträge kamen')} nicht zurück, den Band gibt es nicht mehr`:''}`);await refreshCounts();refreshCurrentView()});
     await refreshCounts();refreshCurrentView();
   }catch(error){toast(error.message)}
   finally{button.disabled=false;button.textContent=label}
