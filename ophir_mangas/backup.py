@@ -7,8 +7,8 @@
   links are.
 - GET /api/export.csv and /api/export/preorders.csv: tables for spreadsheets.
 - POST /api/import/json/preview and /apply: restore such a backup. Series, editions and volumes are
-  matched to the catalogue by the rules that keep it free of duplicates (catalog.find_*_duplicate)
-  and created where missing. "add" adds the copies to the current ones, "replace" replaces the
+  matched to the catalogue by the rules that keep it free of duplicates (catalog.find_*_duplicate),
+  no catalogue entry for two of the backup, and created where missing. "add" adds the copies to the current ones, "replace" replaces the
   collection. Preorders already present (same volume, shop, order date and order number) are
   skipped, wishlists are merged by name, and a reading status the account already has stays.
 - POST /api/import/<id>/undo takes the latest restore back: what it added goes, a replaced
@@ -22,8 +22,7 @@ import json
 from flask import Response, jsonify, request
 
 from .catalog import (FieldError, clean_edition_fields, clean_series_fields, clean_volume_fields, edition_in_use, edition_name,
-                      find_edition_duplicate, find_series_duplicate, find_volume_duplicate, insert_row, number_label, series_in_use,
-                      volume_in_use)
+                      fold_key, insert_row, number_label, series_in_use, volume_in_use)
 from .collection import CONDITIONS, clean_entry_fields
 from .config import APP_NAME, jload, now_iso
 from .preorders import STATUSES, clean_preorder_fields
@@ -206,19 +205,64 @@ def read_backup(payload):
     return data, series, editions, volumes
 
 
+def assign(entries, candidates):
+    """{ref: existing id or None} for one level. The catalogue may hold lookalikes on purpose, so
+    every candidate is weighed -- `candidates(ref, fields, raw)` gives (alike, row) pairs: the
+    alike ones first, then the most fields in common -- and no row is taken twice."""
+    pairs = []
+    for position, (ref, (fields, raw)) in enumerate(entries.items()):
+        for alike, row in candidates(ref, fields, raw):
+            common = sum(row[key] == value for key, value in fields.items())
+            pairs.append((not alike, -common, row["id"] != ref, position, row["id"], ref))
+    matches, taken = dict.fromkeys(entries), set()
+    for *_, row_id, ref in sorted(pairs, key=lambda pair: pair[:5]):
+        if matches[ref] is None and row_id not in taken:
+            matches[ref] = row_id
+            taken.add(row_id)
+    return matches
+
+
 def match_catalogue(connection, series, editions, volumes):
-    """{ref: existing id or None} for each level; an entry under a new parent is new too."""
-    series_ids = {ref: (found[0] if (found := find_series_duplicate(connection, fields)) else None) for ref, (fields, _) in series.items()}
-    edition_ids = {}
-    for ref, (fields, raw) in editions.items():
-        parent = series_ids[raw["series_ref"]]
-        edition_ids[ref] = (found[0] if parent and (found := find_edition_duplicate(connection, parent, fields)) else None)
-    volume_ids = {}
-    for ref, (fields, raw) in volumes.items():
-        parent = edition_ids[raw["edition_ref"]]
-        found = find_volume_duplicate(connection, parent or 0, fields)
-        volume_ids[ref] = found[0] if found and (parent or found[1] == "gleiche ISBN") else None
-    return series_ids, edition_ids, volume_ids
+    """{ref: existing id or None} for each level, by the duplicate rules of the catalogue
+    (catalog.find_*_duplicate); an entry under a new parent is new too."""
+    def table(name):
+        return [dict(row) for row in connection.execute(f"SELECT * FROM {name} ORDER BY id")]
+
+    def titles(row):
+        return {fold_key(row.get(key)) for key in ("title", "original_title") if row.get(key)}
+    known_series = [(titles(row), row) for row in table("series")]
+
+    def series_candidates(ref, fields, raw):
+        own, anilist = titles(fields), fields.get("anilist_id")
+        return [(keys == own and row["anilist_id"] == anilist, row) for keys, row in known_series
+                if keys & own or (anilist and row["anilist_id"] == anilist)]
+    series_ids = assign(series, series_candidates)
+
+    def edition_key(row):
+        return fold_key(row.get("language"), row.get("publisher"), row.get("label"), row.get("format"))
+    known_editions = {}
+    for row in table("editions"):
+        known_editions.setdefault((row["series_id"], edition_key(row)), []).append(row)
+    edition_ids = assign(editions, lambda ref, fields, raw: [
+        (True, row) for row in known_editions.get((series_ids[raw["series_ref"]], edition_key(fields)), [])])
+
+    def place(row, edition_id):
+        """Where a volume stands: its number and variant in the edition, a special volume by title."""
+        if row.get("number") is not None:
+            return edition_id, row["number"], fold_key(row.get("variant"))
+        return edition_id, None, fold_key(row.get("title"))
+    by_place, by_isbn = {}, {}
+    for row in table("volumes"):
+        by_place.setdefault(place(row, row["edition_id"]), []).append(row)
+        if row["isbn"]:
+            by_isbn.setdefault(row["isbn"], []).append(row)
+
+    def volume_candidates(ref, fields, raw):
+        parent, isbn = edition_ids[raw["edition_ref"]], fields.get("isbn", "")
+        here = by_place.get(place(fields, parent), []) if parent else []
+        found = {row["id"]: row for row in [*here, *by_isbn.get(isbn, [])]}
+        return [(row in here and row["isbn"] == isbn, row) for row in found.values()]
+    return series_ids, edition_ids, assign(volumes, volume_candidates)
 
 
 @app.post("/api/import/json/preview")
@@ -395,7 +439,11 @@ def undo_import(operation_id):
     delete("volume_reads", changes.get("reads"), "user_id=?", "volume_id")
     delete("series_reading", changes.get("reading"), "user_id=?", "series_id")
     delete("collected_editions", changes.get("collecting"), "user_id=?", "edition_id")
+    skipped = 0
     for row in changes.get("replaced") or []:
+        if not connection.execute("SELECT 1 FROM volumes WHERE id=?", (row["volume_id"],)).fetchone():
+            skipped += 1   # its volume was deleted or merged since; the rest comes back
+            continue
         if row.get("preorder_id") and not connection.execute("SELECT 1 FROM preorders WHERE id=?", (row["preorder_id"],)).fetchone():
             row["preorder_id"] = None   # deleted since; the copies stay
         columns = [key for key in row if key != "id"]
@@ -412,4 +460,4 @@ def undo_import(operation_id):
             connection.execute("DELETE FROM series WHERE id=? AND created_by=?", (series_id, uid))
     connection.execute("UPDATE import_operations SET undone_at=? WHERE id=?", (now_iso(), operation_id))
     connection.commit()
-    return jsonify({"undone": True})
+    return jsonify({"undone": True, **({"skipped": skipped} if skipped else {})})

@@ -328,7 +328,6 @@ def test_what_is_no_regular_expression_is_searched_as_typed(client, typed):
 
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-41: eine Bandnummer in der Schnellsuche gilt als Ende einer ISBN, statt „Frieren 2“ kommen fremde Bände")
 def test_a_title_with_a_number_finds_that_volume(client):
     client.patch("/api/volumes/12", json={"isbn": "9783551799012", "force": True})
     query("UPDATE volumes SET isbn='9780000000002' WHERE id=12")
