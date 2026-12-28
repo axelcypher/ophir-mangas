@@ -203,3 +203,21 @@ def try_image(connection, table, entry_id, url):
         return str(error)
     connection.execute(f"UPDATE {TABLES[table]} SET image_key=? WHERE id=?", (key, entry_id))
     return None
+
+
+def change_image(current, fields):
+    """Fetches the picture of a changed image link into `fields` (what is about to be saved) and
+    returns why that failed (German) or None. When it fails, a picture the entry has stays, with
+    its link."""
+    if "image_url" not in fields or fields["image_url"] == current["image_url"]:
+        return None
+    fields["image_key"] = ""
+    if not fields["image_url"]:
+        return None
+    try:
+        fields["image_key"] = download_image(fields["image_url"])
+    except ImageError as error:
+        if current["image_key"]:
+            del fields["image_url"], fields["image_key"]
+        return str(error)
+    return None

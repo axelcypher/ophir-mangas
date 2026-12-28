@@ -56,7 +56,6 @@ def places_and_camera(payload):
 
 # ---- Replacing and removing ---------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-6: lädt ein neuer Bild-Link nicht, ist auch das bisherige Bild weg")
 @pytest.mark.parametrize("how", ["uploaded", "from a link"])
 def test_a_new_link_that_does_not_load_leaves_the_picture(client, fake_fetch, how):
     fake_fetch.pages[LINK] = ("image/png", png_bytes())
@@ -70,7 +69,6 @@ def test_a_new_link_that_does_not_load_leaves_the_picture(client, fake_fetch, ho
     assert full(client).data == png_bytes()
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-6: lädt ein neuer Bild-Link nicht, ist auch das bisherige Bild weg")
 def test_a_new_link_of_a_series_that_does_not_load_leaves_its_picture(client, fake_fetch):
     upload(client, png_bytes(), AOT, table="series")
     assert client.get(f"/images/series/{AOT}").data == png_bytes()
@@ -230,10 +228,12 @@ def test_two_requests_for_a_new_thumbnail_both_get_it(client, monkeypatch):
 
 # ---- While a picture is being fetched -----------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-18: solange beim Anlegen oder Ändern eines Bands oder einer Reihe ein Bild lädt, kann kein Konto etwas speichern (nach 10 s Fehler 500)")
+WRITES_FIRST = pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-18: solange beim Anlegen eines Bands oder einer Reihe ein Bild lädt, kann kein Konto etwas speichern (nach 10 s Fehler 500)")
+
+
 @pytest.mark.parametrize("method, path, payload", [
-    ("POST", "/api/volumes", {"edition_id": 1, "number": 9}), ("PATCH", f"/api/volumes/{TITAN}", {}),
-    ("POST", "/api/series", {"title": "Neue Reihe"}), ("PATCH", f"/api/series/{AOT}", {}),
+    pytest.param("POST", "/api/volumes", {"edition_id": 1, "number": 9}, marks=WRITES_FIRST), ("PATCH", f"/api/volumes/{TITAN}", {}),
+    pytest.param("POST", "/api/series", {"title": "Neue Reihe"}, marks=WRITES_FIRST), ("PATCH", f"/api/series/{AOT}", {}),
 ], ids=["new volume", "volume", "new series", "series"])
 def test_others_can_save_while_a_picture_loads(client, monkeypatch, method, path, payload):
     saved = []

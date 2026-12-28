@@ -11,7 +11,7 @@ from . import search
 from .catalog import (CURRENCIES, FORMATS, GENRES, LANGUAGES, FieldError, clean_volume_fields, edition_name, find_volume_duplicate, insert_row,
                       is_admin, normalize_isbn, number_label, split_list, update_row, volume_in_use)
 from .config import now_iso
-from .images import try_image
+from .images import change_image, try_image
 from .listing import (VOLUME_MODES, VOLUME_SORTS, Account, apply_filters, by_mode, edition_items, facets, sort_items, volume_items,
                       volume_order, volume_stats)
 from .prices import parse_amount, price_history, record_price
@@ -206,11 +206,9 @@ def update_volume(volume_id):
     duplicate = find_volume_duplicate(connection, merged["edition_id"], merged, exclude_id=volume_id)
     if duplicate and not payload.get("force"):
         return duplicate_answer(connection, duplicate)
-    update_row(connection, "volumes", volume_id, fields, now_iso())
-    image_error = None
-    if "image_url" in fields and fields["image_url"] != current["image_url"]:
-        connection.execute("UPDATE volumes SET image_key='' WHERE id=?", (volume_id,))
-        image_error = try_image(connection, "volumes", volume_id, fields["image_url"])
+    image_error = change_image(current, fields)
+    if fields:
+        update_row(connection, "volumes", volume_id, fields, now_iso())
     connection.commit()
     return jsonify({**volume_detail(volume_id, user_id()), "image_error": image_error})
 

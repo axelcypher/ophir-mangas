@@ -9,7 +9,7 @@ from flask import jsonify, request
 
 from .catalog import FieldError, clean_series_fields, find_series_duplicate, image_fields, insert_row, is_admin, series_in_use, update_row
 from .config import jload, now_iso
-from .images import try_image
+from .images import change_image, try_image
 from .listing import Account, edition_items, edition_stats
 from .web import app, db, login_required, user_id
 
@@ -121,11 +121,9 @@ def update_series(series_id):
     duplicate = find_series_duplicate(connection, {**dict(current), **fields}, exclude_id=series_id)
     if duplicate and not payload.get("force"):
         return duplicate_answer(duplicate)
-    update_row(connection, "series", series_id, fields, now_iso())
-    image_error = None
-    if "image_url" in fields and fields["image_url"] != current["image_url"]:
-        connection.execute("UPDATE series SET image_key='' WHERE id=?", (series_id,))
-        image_error = try_image(connection, "series", series_id, fields["image_url"])
+    image_error = change_image(current, fields)
+    if fields:
+        update_row(connection, "series", series_id, fields, now_iso())
     connection.commit()
     return jsonify({**series_detail(series_id, user_id()), "image_error": image_error})
 
