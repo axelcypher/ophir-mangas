@@ -9,7 +9,7 @@ fallen to its target price or below is marked (target_reached).
 
 from flask import jsonify, request
 
-from .config import now_iso
+from .config import CURRENCY, now_iso
 from .editions import grid_answer
 from .listing import Account, edition_items, volume_items
 from .prices import parse_amount
@@ -131,7 +131,7 @@ def watchlist_entries(list_id):
     args = request.args
     volumes = list_volumes(connection, account, list_id)
     editions = list_editions(connection, account, list_id, volumes)
-    estimate = sum(item["market_value"] if item["market_value"] is not None else (item["target_price"] or item["list_price"] or 0)
+    estimate = sum(item["market_value"] if item["market_value"] is not None else (item["target_price"] or (item["list_price"] if item["currency"] == CURRENCY else 0) or 0)
                    for item in volumes if not item["owned"])
     stats = {"editions": len(editions), "whole": sum(1 for item in editions if item["whole"]), "volumes": len(volumes),
              "owned": sum(1 for item in volumes if item["owned"]), "target_reached": sum(1 for item in volumes if item["target_reached"]),

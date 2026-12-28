@@ -66,22 +66,22 @@ class Node:
         return [child for child in self.children if isinstance(child, Node)]
 
     def walk(self):
-        for child in self.children:
-            if isinstance(child, Node):
-                yield child
-                yield from child.walk()
+        """Every element below this one, in document order (without recursion: a page may nest
+        deeper than Python does)."""
+        waiting = self.elements()[::-1]
+        while waiting:
+            node = waiting.pop()
+            yield node
+            waiting += node.elements()[::-1]
 
     def text(self):
-        parts = []
-        for child in self.children:
-            if isinstance(child, Node):
-                if child.tag in ("script", "style", "noscript", "template"):
-                    continue
-                if child.tag == "br":
-                    parts.append(" ")
-                parts.append(child.text())
-            else:
+        parts, waiting = [], self.children[::-1]
+        while waiting:
+            child = waiting.pop()
+            if not isinstance(child, Node):
                 parts.append(child)
+            elif child.tag not in ("script", "style", "noscript", "template"):
+                waiting += child.children[::-1]
         return re.sub(r"\s+", " ", " ".join(parts)).strip()
 
     def classes(self):
@@ -146,7 +146,7 @@ def snapshot_from_html(html, url):
             raw = "".join(child for child in node.children if isinstance(child, str)).strip()
             try:
                 jsonld.append(json.loads(raw))
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, RecursionError):
                 pass
     for node in root.walk():
         if "data-field" in node.classes():
@@ -165,6 +165,18 @@ def snapshot_from_html(html, url):
             if len(cells) == 2:
                 add_field(fields, cells[0].text(), cells[1].text())
     return {"url": url, "canonical": canonical, "title": title, "heading": heading, "meta": meta, "jsonld": jsonld, "fields": fields}
+
+
+def decode_page(body, served_as=""):
+    """The page's text in the encoding the server names, else the page itself, else UTF-8."""
+    declared = re.search(rb'charset=["\']?([\w-]+)', body[:4096])
+    for charset in (served_as, declared.group(1).decode("ascii", "replace") if declared else ""):
+        try:
+            if charset:
+                return body.decode(charset, errors="replace")
+        except (LookupError, UnicodeError):   # no encoding of that name
+            continue
+    return body.decode("utf-8", errors="replace")
 
 
 def walk_jsonld(value):
@@ -209,12 +221,14 @@ def ld_image(value):
 def offer_of(product):
     offers = product.get("offers")
     for offer in walk_jsonld(offers) if offers else []:
+        details = offer.get("priceSpecification")   # one, or a list of them (WooCommerce)
+        details = next((item for item in (details if isinstance(details, list) else [details]) if isinstance(item, dict)), {})
         price = offer.get("price") or offer.get("lowPrice")
-        if price is None and isinstance(offer.get("priceSpecification"), dict):
-            price = offer["priceSpecification"].get("price")
+        if price is None:
+            price = details.get("price")
         amount = parse_number(price)
         if amount is not None:
-            currency = str(offer.get("priceCurrency") or (offer.get("priceSpecification") or {}).get("priceCurrency") or "").upper()
+            currency = str(offer.get("priceCurrency") or details.get("priceCurrency") or "").upper()
             return {"price": amount, "currency": currency}
     return None
 
@@ -293,9 +307,10 @@ def ld_names(value):
 
 
 def first_date(text):
+    text = re.sub(r"\b([A-Za-zäÄ]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,\s*(\d{4})\b", r"\2 \1 \3", text or "")   # December 2, 2026
     for pattern in (r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}", r"\d{1,2}[./]\d{1,2}[./]\d{4}", r"\d{4}年\d{1,2}月(?:\d{1,2}日)?",
-                    r"\d{4}[-/.]\d{1,2}", r"\d{1,2}[/.]\d{4}", r"[A-Za-zäÄ]+\.?\s+\d{4}", r"\b\d{4}\b"):
-        for match in re.finditer(pattern, text or ""):
+                    r"\b\d{1,2}\.?\s+[A-Za-zäÄ]+\.?\s+\d{4}", r"\d{4}[-/.]\d{1,2}", r"\d{1,2}[/.]\d{4}", r"[A-Za-zäÄ]+\.?\s+\d{4}", r"\b\d{4}\b"):
+        for match in re.finditer(pattern, text):
             value, error = normalize_date(match.group(0))
             if value and not error:
                 return value
@@ -394,7 +409,7 @@ def extract(snapshot):
     isbn = isbn_in(labelled(page_fields, "isbn"), ld_text(ld("isbn")), ld_text(ld("gtin13")), ld_text(ld("gtin")),
                    meta.get("books:isbn"), meta.get("book:isbn"), ld_text(ld("sku")))
     binding, binding_pages = page_binding(page_fields)
-    pages = re.search(r"\d{1,4}", labelled(page_fields, "pages") or binding_pages)
+    pages = re.search(r"\d{1,4}", labelled(page_fields, "pages") or binding_pages) or re.search(r"\b\d{1,4}\b", ld_text(ld("numberOfPages")))
     release = labelled(page_fields, "release_date")
     release = first_date(release) if release else first_date(ld_text(ld("datePublished") or ld("releaseDate")) or meta.get("book:release_date"))
     offer = page_price(page_fields, book, example, meta)
@@ -408,7 +423,7 @@ def extract(snapshot):
     if not image:
         warnings.append("Kein Bild gefunden – du kannst eins hochladen.")
     volume = {"number": number, "title": own_title, "isbn": isbn, "release_date": release, "list_price": price, "currency": currency,
-              "pages": int(pages.group(0)) if pages else (ld("numberOfPages") if isinstance(ld("numberOfPages"), int) else None),
+              "pages": int(pages.group(0)) if pages else None,
               "description": re.sub(r"\s+", " ", description).strip()[:DESCRIPTION_LIMIT], "image_url": image,
               "source_url": canonical if canonical.startswith("http") else url}
     edition = {"publisher": publisher_name(labelled(page_fields, "publisher")) or ld_text(ld("publisher")),
@@ -451,12 +466,7 @@ def link_import():
             return jsonify({"error": str(error), "blocked": error.blocked}), 422
         if content_type and "html" not in content_type and "xml" not in content_type:
             return jsonify({"error": "Der Link führt nicht zu einer Webseite."}), 422
-        charset = re.search(rb'charset=["\']?([\w-]+)', body[:4096])
-        try:
-            html = body.decode(charset.group(1).decode() if charset else "utf-8", errors="replace")
-        except LookupError:
-            html = body.decode("utf-8", errors="replace")
-        snapshot = snapshot_from_html(html, final_url)
+        snapshot = snapshot_from_html(decode_page(body, getattr(content_type, "charset", "")), final_url)
     proposal = extract(snapshot)
     proposal["match"] = match_catalogue(db(), proposal)
     return jsonify(proposal)

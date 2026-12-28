@@ -75,11 +75,13 @@ def calendar(connection, uid, months=6):
         params += wished
     if not conditions:
         return {"months": [], "recent": [], "undated": 0}
-    items = volume_items(connection, account, f"({' OR '.join(conditions)}) AND v.release_date!='' AND v.release_date>=? AND substr(v.release_date,1,7)<=?",
+    items = volume_items(connection, account, f"({' OR '.join(conditions)}) AND v.release_date!='' AND v.release_date>=substr(?,1,length(v.release_date)) AND substr(v.release_date,1,7)<=?",
                          [*params, start, end])
     for item in items:
         item["collecting"] = item["edition_id"] in account.collected
-    upcoming = sorted((item for item in items if not item["released"]), key=lambda item: (item["release_date"], item["series_title"].lower(), volume_order(item)))
+    # "2026" comes after everything 2026 has a month for.
+    upcoming = sorted((item for item in items if not item["released"]),
+                      key=lambda item: (item["release_date"] if len(item["release_date"]) > 4 else f"{item['release_date']}-99", item["series_title"].lower(), volume_order(item)))
     recent = sorted((item for item in items if item["released"] and not item["owned"] and item["release_date"] >= recent_from[:len(item["release_date"])]),
                     key=lambda item: item["release_date"], reverse=True)
     months_list = []

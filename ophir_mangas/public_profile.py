@@ -84,10 +84,10 @@ def public_edition(edition, profile, volumes="owned"):
     return shown
 
 
-def shared_editions(uid, profile):
-    """(owned editions, wished editions) as list items with their volumes."""
+def shared_editions(uid, profile, where="1=1", params=()):
+    """(owned editions, wished editions) as list items with their volumes, of all or `where` ones."""
     connection = db()
-    items = edition_items(connection, Account(connection, uid), with_volumes=True)
+    items = edition_items(connection, Account(connection, uid), where, params, with_volumes=True)
     owned = [item for item in items if item["owned"]]
     wished = [item for item in items if item["wished"] and not item["owned"]] if profile["show_wishlist"] else []
     return owned, wished
@@ -96,7 +96,9 @@ def shared_editions(uid, profile):
 def shared_image(uid, profile, table, entry_id):
     """Whether the picture is one the profile shows: an owned volume, the cover of a shown edition,
     or the series picture (a placeholder, if it has none) of a shown edition without a cover."""
-    owned, wished = shared_editions(uid, profile)
+    # Only the editions the picture can belong to: a profile page asks for hundreds of pictures.
+    where = "e.id=(SELECT edition_id FROM volumes WHERE id=?)" if table == "volumes" else "e.series_id=?"
+    owned, wished = shared_editions(uid, profile, where, (entry_id,))
     for edition in owned + wished:
         cover = edition["cover"]
         if cover and cover["kind"] == table and cover["id"] == entry_id:

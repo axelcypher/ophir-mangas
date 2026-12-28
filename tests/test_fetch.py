@@ -201,7 +201,6 @@ def test_an_unreadable_address_is_a_message(shop, client, way):
     assert answer.status_code == 422 and answer.get_json()["error"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-11: eine sehr tief verschachtelte Seite lässt den Link-Import mit Fehler 500 abbrechen (RecursionError)")
 def test_a_deeply_nested_page_is_read_like_any_other(shop, client):
     shop.answers["/band"] = 200, HTML, PAGE + b"<div>" * 5000
     answer = client.post("/api/link-import", json={"url": f"{shop.base}/band"})

@@ -29,7 +29,6 @@ def test_places_with_umlauts_and_signs(client, places):
         assert places(place) == [volume_id], place
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-31: Orte werden mit Komma zusammengefügt und wieder daran getrennt, „Regal 2, Fach 3“ wird zu zwei Orten")
 def test_a_place_with_a_comma_is_one_place(client, places):
     own(client, 1, location="Regal 2, Fach 3")
     assert places() == [["Regal 2, Fach 3", 1]] and places("Regal 2, Fach 3") == [1]

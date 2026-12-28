@@ -323,12 +323,14 @@ const PREORDER_TABS=[['open','Offen'],['delivered','Angekommen'],['cancelled','S
 function preorderGroups(rows){
   const month=thisMonth(),groups=new Map();
   for(const row of rows){
+    // Compared as far as it is known: "2026" is overdue once the year is over.
+    const due=(row.expected_release||'').slice(0,7);
     const open=['ordered','paid','shipped'].includes(row.status);
     let key,label;
     if(!open){key=`z-${row.status}`;label=statusLabel(row.status)}
     else if(!row.expected_release){key='y-none';label='Ohne Termin'}
-    else if(row.expected_release.slice(0,7)<month){key='0-overdue';label='Überfällig'}
-    else{key=`1-${row.expected_release.slice(0,7)}`;label=row.expected_release.slice(0,7)===month?`Diesen Monat · ${partialDate(row.expected_release.slice(0,7))}`:partialDate(row.expected_release.slice(0,7))}
+    else if(due<month.slice(0,due.length)){key='0-overdue';label='Überfällig'}
+    else{key=`1-${due}`;label=due===month?`Diesen Monat · ${partialDate(due)}`:partialDate(due)}
     if(!groups.has(key))groups.set(key,{label,rows:[]});
     groups.get(key).rows.push(row);
   }

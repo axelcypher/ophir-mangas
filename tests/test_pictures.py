@@ -169,7 +169,7 @@ def test_a_file_may_be_as_large_as_the_limit_and_no_larger(client, monkeypatch):
 
 @pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
 @pytest.mark.parametrize("pixels", [
-    pytest.param(2400 - 1, marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-16: Bilder bis zum Doppelten der Grenze von 60 Megapixeln werden angenommen, das Verkleinern braucht dann bis zu 1 GB Arbeitsspeicher")),
+    2400 - 1,
     2400 // 2 - 1,
 ])
 def test_a_picture_with_too_many_pixels_is_refused(client, monkeypatch, pixels):
@@ -212,7 +212,6 @@ def test_transparent_stays_transparent(client, mode):
     assert small.getpixel((20, 5))[3] < 20 and small.getpixel((20, 55))[3] > 235
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-17: fragen zwei Anfragen zugleich nach derselben neuen Vorschau, bekommt eine den Platzhalter")
 def test_two_requests_for_a_new_thumbnail_both_get_it(client, monkeypatch):
     upload(client, png_bytes((101, 102, 103)))
     move, waiting = images.os.replace, [True]
@@ -228,12 +227,9 @@ def test_two_requests_for_a_new_thumbnail_both_get_it(client, monkeypatch):
 
 # ---- While a picture is being fetched -----------------------------------------------------------
 
-WRITES_FIRST = pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-18: solange beim Anlegen eines Bands oder einer Reihe ein Bild lädt, kann kein Konto etwas speichern (nach 10 s Fehler 500)")
-
-
 @pytest.mark.parametrize("method, path, payload", [
-    pytest.param("POST", "/api/volumes", {"edition_id": 1, "number": 9}, marks=WRITES_FIRST), ("PATCH", f"/api/volumes/{TITAN}", {}),
-    pytest.param("POST", "/api/series", {"title": "Neue Reihe"}, marks=WRITES_FIRST), ("PATCH", f"/api/series/{AOT}", {}),
+    ("POST", "/api/volumes", {"edition_id": 1, "number": 9}), ("PATCH", f"/api/volumes/{TITAN}", {}),
+    ("POST", "/api/series", {"title": "Neue Reihe"}), ("PATCH", f"/api/series/{AOT}", {}),
 ], ids=["new volume", "volume", "new series", "series"])
 def test_others_can_save_while_a_picture_loads(client, monkeypatch, method, path, payload):
     saved = []

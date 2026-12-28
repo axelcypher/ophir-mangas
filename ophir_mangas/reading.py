@@ -45,7 +45,7 @@ def follow_read_marks(connection, uid, edition_id):
     if status == "reading" and edition["status"] == "completed" and edition["volume_count"]:
         read_numbers = {row[0] for row in connection.execute(
             """SELECT DISTINCT CAST(v.number AS INTEGER) FROM volume_reads r JOIN volumes v ON v.id=r.volume_id
-               WHERE r.user_id=? AND v.edition_id=? AND v.number IS NOT NULL""", (uid, edition_id))}
+               WHERE r.user_id=? AND v.edition_id=? AND v.number=CAST(v.number AS INTEGER)""", (uid, edition_id))}
         if set(range(1, edition["volume_count"] + 1)) <= read_numbers:
             status = "finished"
             set_reading_status(connection, uid, edition["series_id"], status)

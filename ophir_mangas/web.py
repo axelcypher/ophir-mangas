@@ -2,6 +2,7 @@
 
 import gzip
 import hashlib
+import hmac
 import os
 import sqlite3
 from functools import wraps
@@ -16,7 +17,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from secret_files import secret
 
-from . import migrations, search
+from . import config, migrations, search
 from .config import DB_PATH, ROOT
 
 
@@ -253,13 +254,39 @@ def integrity_error(error):
     raise error
 
 
+def password_mark(uid):
+    """What a session keeps of the account's password, so that a new one ends it; None without the
+    account. Signed with the key, since the cookie can be read by whoever holds it."""
+    row = db().execute("SELECT password_hash FROM users WHERE id=?", (uid,)).fetchone()
+    if not row:
+        return None
+    return hmac.new(app.config["SECRET_KEY"].encode(), f"password-mark:{row['password_hash']}".encode(), "sha256").hexdigest()[:24]
+
+
+def start_session(uid):
+    session["user_id"] = uid
+    session["password_mark"] = password_mark(uid)
+
+
+def drop_ended_session():
+    """The cookie is only a claim: an account an admin has deleted must stop working at once, not
+    when its session cookie happens to be dropped, and so must the sessions from before a change of
+    the password. A slave leaves passwords to the master."""
+    if not session.get("user_id"):
+        return
+    mark = password_mark(session["user_id"])
+    if mark is None:
+        session.clear()
+    elif config.AUTH_MODE != "slave":
+        # A session from before there were marks takes the current one.
+        if session.setdefault("password_mark", mark) != mark:
+            session.clear()
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        # The cookie is only a claim: an account an admin has deleted must stop working at once,
-        # not when its session cookie happens to be dropped.
-        if session.get("user_id") and not db().execute("SELECT 1 FROM users WHERE id=?", (session["user_id"],)).fetchone():
-            session.clear()
+        drop_ended_session()
         if not session.get("user_id"):
             if request.path.startswith("/api/"):
                 return jsonify({"error": "authentication required"}), 401

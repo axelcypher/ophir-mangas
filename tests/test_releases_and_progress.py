@@ -58,7 +58,6 @@ def test_lately_means_the_last_45_days_and_not_owned(client, today):
     assert shown(client) == ({}, [young]) and old
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-38: Bände mit bloßer Monatsangabe fehlen unter „Gerade erschienen“, wenn der Monat gerade vorbei ist")
 def test_a_volume_known_to_the_month_came_out_lately(client, today):
     today("2026-12-15")
     client.put(f"/api/editions/{SPY_DE}/collecting")
@@ -66,7 +65,6 @@ def test_a_volume_known_to_the_month_came_out_lately(client, today):
     assert shown(client) == ({}, [volume_id])
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-38: Bände, von denen nur das laufende Jahr bekannt ist, stehen weder im Kalender noch unter „Ohne Termin“")
 def test_a_volume_known_to_the_year_is_somewhere(client, today):
     today("2026-12-15")
     client.put(f"/api/editions/{SPY_DE}/collecting")
@@ -74,6 +72,14 @@ def test_a_volume_known_to_the_year_is_somewhere(client, today):
     volume_id = add(client, 3, "2026")
     data = client.get("/api/calendar").get_json()
     assert volume_id in [volume["id"] for month in data["months"] for volume in month["volumes"]] or data["undated"] == before + 1
+
+
+def test_a_year_alone_comes_after_its_months(client, today):
+    today("2026-11-15")
+    client.put(f"/api/editions/{SPY_DE}/collecting")
+    for number, release in enumerate(("2026", "2026-12", "2027-01"), 3):
+        add(client, number, release)
+    assert [month["month"] for month in client.get("/api/calendar").get_json()["months"]] == ["2026-12", "2026", "2027-01"]
 
 
 def test_what_has_no_date_is_counted_once(client, today):
@@ -210,7 +216,6 @@ def test_a_wish_costs_its_market_value_else_the_target_else_the_list_price(clien
     assert (stats["estimate"], stats["owned"], stats["volumes"]) == (32, 1, 4), "7 + 5 + 20, and nothing for the one that is there already"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-39: die Schätzung der Wunschliste zählt Yen und Dollar als Euro, 429 Yen werden zu 429 Euro")
 def test_a_list_price_in_yen_is_not_counted_as_euros(client):
     list_id = default_list(client)
     client.post(f"/api/watchlists/{list_id}/volumes", json={"volume_id": 7})
@@ -279,7 +284,6 @@ def test_what_was_read_is_marked_for_its_account_only(client):
     assert (edition()["read"], edition()["unread_owned"]) == (1, 0)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-40: ein Zwischenband (2.5) zählt als Band 2, die Reihe gilt als fertig gelesen, obwohl Band 2 fehlt")
 def test_a_half_number_does_not_stand_in_for_the_whole_one(client):
     client.patch(f"/api/editions/{SPY_DE}", json={"status": "completed", "volume_count": 3})
     for volume_id in (12, add(client, 2.5), add(client, 3)):
@@ -335,8 +339,7 @@ def test_a_title_with_a_number_finds_that_volume(client):
     assert found and found[0] == 9 and 12 not in found
 
 
-@pytest.mark.parametrize("typed", ["9783551799050", "978-3-551-79905-0", "3-551-79905-9", "ISBN 978-3-551-79905-0", pytest.param("3551799059", marks=pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="BUG OM-42: eine zehnstellige ISBN findet nichts, weil ihre Prüfziffer eine andere ist"))])
+@pytest.mark.parametrize("typed", ["9783551799050", "978-3-551-79905-0", "3-551-79905-9", "ISBN 978-3-551-79905-0", "3551799059"])
 def test_a_whole_isbn_finds_its_volume_only(client, typed):
     query("UPDATE volumes SET isbn='9783551799050' WHERE id=5")
     assert [volume["id"] for volume in client.get("/api/search", query_string={"q": typed}).get_json()["volumes"]] == [5]

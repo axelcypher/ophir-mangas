@@ -19,7 +19,7 @@ describe('releases in the preorder list', () => {
     assert.deepEqual(labels([order(`${year + 1}`)]), [`${year + 1}`]);
   });
 
-  test('"some time this year" is not overdue', { todo: 'BUG OM-15: „2026“ steht im Vergleich vor „2026-01“ und gilt damit als überfällig' }, () => {
+  test('"some time this year" is not overdue', () => {
     assert.notDeepEqual(labels([order(`${year}`)]), ['Überfällig']);
   });
 });

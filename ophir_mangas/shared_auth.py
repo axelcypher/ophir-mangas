@@ -21,7 +21,7 @@ import ophir_auth
 from . import config
 from .config import now_iso
 from .schema import ensure_user_lists
-from .web import app, db
+from .web import app, db, drop_ended_session
 
 if config.AUTH_MODE not in ophir_auth.MODES:
     raise SystemExit(f"OPHIR_AUTH_MODE must be one of {', '.join(ophir_auth.MODES)}, not {config.AUTH_MODE!r}.")
@@ -142,6 +142,9 @@ def sign_in_from_shared_cookie():
             session.pop("user_id")
     elif session.get("user_id") != uid:
         session["user_id"] = uid
+        session.pop("password_mark", None)
+    elif config.AUTH_MODE == "master":
+        drop_ended_session()   # before renew_shared_cookie signs the account in everywhere again
     # Only now may renew_shared_cookie trust session["user_id"]: a session cookie can still name
     # someone who has signed out since, and a request stopped earlier (by this 404 or by another
     # hook, such as a refused cross-site write) must not hand that out as a new sign-in.

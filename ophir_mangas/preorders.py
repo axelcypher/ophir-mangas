@@ -29,9 +29,16 @@ def total_of(row):
 
 
 def delays_of(events):
-    """How often the expected release moved to a later month."""
+    """How often the expected release moved to a later month (or year, where only that is known)."""
     return sum(1 for event in events if event["kind"] == "release" and event["old_value"] and event["new_value"]
-               and event["new_value"][:7] > event["old_value"][:7])
+               and later_month(event["new_value"], event["old_value"]))
+
+
+def later_month(release, other):
+    """Whether a release is in a later month than the other date, as far as both are known: "2026"
+    is neither before nor after "2026-12"."""
+    precision = min(7, len(release), len(other))
+    return release[:precision] > other[:precision]
 
 
 def preorder_rows(uid, where="1=1", params=()):
@@ -76,7 +83,7 @@ def preorder_stats(rows):
         "open_total": round(sum(row["total"] or 0 for row in open_rows), 2),
         "paid": round(sum(row["paid"] or 0 for row in open_rows), 2),
         "due_this_month": sum(1 for row in open_rows if row["expected_release"][:7] == this_month),
-        "overdue": sum(1 for row in open_rows if row["expected_release"] and row["expected_release"][:7] < this_month),
+        "overdue": sum(1 for row in open_rows if row["expected_release"] and later_month(this_month, row["expected_release"])),
         "next_month": next((month for month in upcoming if month >= this_month), upcoming[-1] if upcoming else ""),
         "delivered": sum(1 for row in rows if row["status"] == "delivered"),
         "cancelled": sum(1 for row in rows if row["status"] == "cancelled"),
@@ -214,7 +221,7 @@ def create_preorder():
     if error:
         return jsonify({"error": error}), 400
     fields.setdefault("expected_release", volume["release_date"])
-    fields.setdefault("ordered_at", today_iso())
+    fields["ordered_at"] = fields.get("ordered_at") or today_iso()
     if "price" not in fields and volume["currency"] == "EUR" and volume["list_price"] is not None:
         fields["price"] = round(volume["list_price"] * fields["quantity"], 2)
     stamp = now_iso()
