@@ -248,8 +248,10 @@ def global_search():
     digits = "".join(char for char in q if char.isdigit() or char in "Xx")
     if len(digits) >= 10 or any(char.isdigit() for char in q):
         scored = [(query.score(search.volume_fields(item)), item) for item in volume_items(connection, account)]
-        exact = [item for item in (item for _, item in scored) if digits and item["isbn"] and item["isbn"].endswith(digits[-10:])]
-        volumes = exact or [item for score, item in sorted(scored, key=lambda pair: -pair[0]) if score > 0][:limit]
+        exact = [item for _, item in scored if len(digits) >= 10 and item["isbn"].endswith(digits[-10:])]
+        # A number also hits ISBNs and longer numbers that contain it; the volume with just that number comes first.
+        scored.sort(key=lambda pair: (-pair[0], pair[1]["number_label"] not in query.tokens))
+        volumes = exact or [item for score, item in scored if score > 0][:limit]
     return jsonify({"editions": editions, "volumes": volumes[:limit]})
 
 

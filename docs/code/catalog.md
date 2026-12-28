@@ -41,7 +41,7 @@ The shared catalogue in three levels (docs/adr/0001): `catalog.py` holds the rul
 | GET/POST | `/api/volumes/<id>`, `/api/volumes` | Detail: the item plus the account's `entries`, `preorders`, `lists`, `prices`, `owners`, `previous_id`/`next_id` in the edition, `edition` summary, `can_delete` / create (`edition_id`; list price and currency from the edition unless given; `market_value` adds a first value). |
 | PATCH/DELETE | `/api/volumes/<id>` | Update (also `edition_id`) / delete, only unused, by its creator or an admin. |
 | GET | `/api/volumes/by-isbn/<isbn>` | The volume of a scanned barcode; 404 `{error, isbn}` when the catalogue lacks it. |
-| GET | `/api/search?q=&limit=` | Quick search: `{editions, volumes}`; volumes for an ISBN (matched on its last ten digits) or a query with a digit. |
+| GET | `/api/search?q=&limit=` | Quick search: `{editions, volumes}`; volumes for an ISBN (matched on its last ten digits) or a query with a digit, the volume with that number first. |
 | GET | `/api/catalog/suggestions` | Autocomplete: publishers, formats, labels, variants, authors, genres, the account's shops and storage places, currencies, languages. |
 
 ### images.py
