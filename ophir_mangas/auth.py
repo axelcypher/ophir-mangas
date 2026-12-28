@@ -15,7 +15,7 @@ from secret_files import secret
 from oauth_client import OAuthConfigError, build_authorization_request, exchange_code, extract_identity, fetch_userinfo, id_token_claims
 
 from .config import OAUTH_CONFIG_DEFAULTS, OAUTH_CONFIG_PATH, OAUTH_PROVIDER_KEY, jload, now_iso, slug
-from .web import app, db
+from .web import app, db, drop_ended_session, start_session
 from .schema import ensure_user_lists
 from .shared_auth import next_target, signs_in_elsewhere, start_page, to_auth_path, with_query
 
@@ -65,7 +65,7 @@ OAUTH_ERROR_MESSAGES = {
 def unique_username_from(candidate):
     base = slug(candidate) or "user"
     username, suffix = base, 1
-    while db().execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+    while db().execute("SELECT 1 FROM users WHERE lower(username)=lower(?)", (username,)).fetchone():
         suffix += 1
         username = f"{base}-{suffix}"
     return username
@@ -182,7 +182,7 @@ def login():
             connection.execute("DELETE FROM login_failures WHERE ip=? AND username=?", (ip, counted_name))
             connection.commit()
             session.clear()
-            session["user_id"] = row["id"]
+            start_session(row["id"])
             return redirect(next_target())
         record_login_failure(connection, ip, counted_name)
         return render_template("login.html", error="Benutzername oder Passwort ist nicht korrekt.", **oauth_context), 401
@@ -215,6 +215,7 @@ def oauth_login():
     if signs_in_elsewhere():
         # One redirect URI for every Ophir app on the host: <auth path>/oauth/callback.
         return to_auth_path("/oauth/login", request.args.get("next"))
+    drop_ended_session()   # it could still link an identity to the account
     config = resolve_oauth_config()
     link_flow = bool(session.get("user_id"))
     target = next_target()
@@ -239,6 +240,7 @@ def oauth_login():
 
 @app.get("/oauth/callback")
 def oauth_callback():
+    drop_ended_session()
     config = resolve_oauth_config()
     link_user_id = session.pop("oauth_link_user_id", None)
     expected_state = session.pop("oauth_state", None)
@@ -292,7 +294,7 @@ def oauth_callback():
     if not matched:
         return redirect(login_url(error="no_account", target=target))
     session.clear()
-    session["user_id"] = matched["id"]
+    start_session(matched["id"])
     return redirect(target)
 
 

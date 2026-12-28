@@ -14,7 +14,7 @@
 | GET | `/api/reading` | `{series, counts, statuses}`: every series with a status or a read volume, with the edition read in (most read marks, then collected, then most owned), its progress, the next released unread volume (`owned` or not), `unread_owned`, `last_read`. Ordered by status (reading, planned, paused, finished, dropped, none), then the latest read first. |
 
 - `READING_STATUSES` - `reading` Lese ich · `planned` Geplant · `paused` Pausiert · `finished` Fertig · `dropped` Abgebrochen.
-- `follow_read_marks(connection, uid, edition_id)` - the only automatic changes: a read mark makes a series without status (or planned) "reading"; reading every volume of a completed edition makes a series that is being read "finished".
+- `follow_read_marks(connection, uid, edition_id)` - the only automatic changes: a read mark makes a series without status (or planned) "reading"; reading every whole number of a completed edition makes a series that is being read "finished".
 - `reading_overview(connection, uid)` (also the dashboard), `set_reading_status`.
 
 ### planning.py
@@ -22,7 +22,7 @@
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/api/gaps` | `{editions, stats}`: every collected edition with gaps, most first; each gap `{number_label, volume}` (`volume` null when the catalogue lacks that number). `stats`: `editions`, `gaps`, `uncatalogued`, `estimate` (list prices in euros). |
-| GET | `/api/calendar?months=6` | `{months: [{month, volumes}], recent, undated}`: volumes of collected or wished editions and wished volumes, due from the start of last month to `months` ahead; `recent` what came out in the last 45 days and is not owned; `undated` how many of those volumes have no date. Each volume item carries `collecting`. |
+| GET | `/api/calendar?months=6` | `{months: [{month, volumes}], recent, undated}`: volumes of collected or wished editions and wished volumes, due from the start of last month to `months` ahead; `recent` what came out in the last 45 days and is not owned; `undated` how many of those volumes have no date. A date known only to the month or year is compared as far as it goes; a bare year (`month` "2026") comes after that year's months. Each volume item carries `collecting`. |
 
 - `gap_overview`, `calendar`, `dashboard_planning(uid)` (gap count, the next 8 releases of three months, 6 recent ones).
 

@@ -15,7 +15,7 @@ Imports nothing from the package.
 
 - `ROOT` - repository root; `DB_PATH` - env `DATABASE_PATH`, default `<ROOT>/ophir-mangas.db`; `DATA_DIR` - its directory; `IMAGE_DIR` (`volume-images/`) and `THUMB_DIR` (`volume-thumbnails/`) next to it.
 - `OAUTH_CONFIG_PATH`, `OAUTH_PROVIDER_KEY = "generic"`, `OAUTH_CONFIG_DEFAULTS` (see auth.md); `AUTH_MODE`, `AUTH_PATH`, `AUTH_HOME` (shared-auth.md); `APP_NAME`; `CURRENCY = "EUR"` (every amount a user enters).
-- `now_iso()` (UTC, whole seconds, ISO 8601 with offset: the format of every `*_at` column), `today_iso()`, `jload(value, default)`, `slug(text)`.
+- `now_iso()` (UTC, whole seconds, ISO 8601 with offset: the format of every `*_at` column), `today_iso()` (the day in the process's time zone, `TZ`), `jload(value, default)`, `slug(text)`.
 
 ### web.py
 

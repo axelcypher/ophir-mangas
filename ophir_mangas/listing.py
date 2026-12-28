@@ -11,6 +11,7 @@ rows): a catalogue of some thousand volumes is a few milliseconds, and the rules
 variants) read better here than in SQL.
 """
 
+import json
 from collections import defaultdict
 
 from . import search
@@ -41,13 +42,13 @@ class Account:
                       SUM(c.quantity*COALESCE({market_value_sql('v.id')}, c.purchase_price,
                           CASE WHEN v.currency='{CURRENCY}' THEN v.list_price END, 0)) value,
                       SUM(CASE WHEN c.purchase_price IS NULL THEN c.quantity ELSE 0 END) unpriced,
-                      GROUP_CONCAT(DISTINCT c.condition) conditions, GROUP_CONCAT(DISTINCT NULLIF(c.location,'')) locations,
+                      GROUP_CONCAT(DISTINCT c.condition) conditions, json_group_array(DISTINCT c.location) locations,
                       MAX(c.first_printing) first_printing, MAX(c.created_at) added_at, MAX(NULLIF(c.purchased_at,'')) purchased_at
                     FROM collection_entries c JOIN volumes v ON v.id=c.volume_id WHERE c.user_id=? GROUP BY c.volume_id""", (uid,)):
             self.owned[row["volume_id"]] = {
                 "copies": row["copies"], "spent": round(row["spent"] or 0, 2), "value": round(row["value"] or 0, 2),
                 "unpriced": row["unpriced"], "conditions": (row["conditions"] or "").split(",") if row["conditions"] else [],
-                "locations": (row["locations"] or "").split(",") if row["locations"] else [],
+                "locations": [place for place in json.loads(row["locations"]) if place],
                 "first_printing": bool(row["first_printing"]), "added_at": row["added_at"], "purchased_at": row["purchased_at"] or "",
             }
         self.read = {row[0]: row[1] for row in connection.execute("SELECT volume_id, read_at FROM volume_reads WHERE user_id=?", (uid,))}

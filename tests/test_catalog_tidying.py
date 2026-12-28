@@ -50,7 +50,6 @@ def test_the_overview_points_out_lookalikes_at_each_level(admin, client):
     assert overview["unused"] == {"series": [series], "editions": [edition]}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-35: eine Ausgabe ohne Bände, die jemand sammelt oder sich wünscht, steht in der Verwaltung unter „Unbenutzt“, das Löschen wird dann abgelehnt")
 def test_what_somebody_collects_or_reads_is_not_called_unused(admin, client):
     series = add_series(client, "Neue Reihe")
     edition, wished = add_edition(client, series), add_edition(client, series, publisher="Carlsen")

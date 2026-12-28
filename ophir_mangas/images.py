@@ -15,6 +15,7 @@ import hashlib
 import io
 import os
 import time
+import uuid
 
 from flask import Response, jsonify, request, send_file
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -57,19 +58,28 @@ def store_image(payload):
     try:
         with Image.open(io.BytesIO(payload)) as image:
             image_format = image.format
-            image.verify()
+            too_large = image.width * image.height > MAX_PIXELS   # Pillow itself only refuses twice as many
+            if not too_large:
+                image.verify()
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError, ValueError):
         raise ImageError(f"Die Datei ist kein lesbares Bild ({FORMAT_NAMES}).")
     if image_format not in FORMATS:
         raise ImageError(f"Bilder bitte als {FORMAT_NAMES}.")
+    if too_large:
+        raise ImageError(f"Das Bild hat zu viele Bildpunkte (höchstens {MAX_PIXELS // 1_000_000} Megapixel).")
     key = f"{hashlib.sha256(payload).hexdigest()}.{FORMATS[image_format][0]}"
     IMAGE_DIR.mkdir(parents=True, exist_ok=True)
     target = IMAGE_DIR / key
     if not target.exists():
-        temporary = target.with_name(f"{key}.{os.getpid()}.tmp")
-        temporary.write_bytes(payload)
-        os.replace(temporary, target)
+        write_file(target, payload)
     return key
+
+
+def write_file(target, payload):
+    """Written under a name of its own first: another request may be writing the same file."""
+    temporary = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
+    temporary.write_bytes(payload)
+    os.replace(temporary, target)
 
 
 def download_image(url):
@@ -115,9 +125,7 @@ def thumbnail_path(key, width=THUMB_WIDTH):
             image = image.convert("RGBA" if "transparency" in image.info or image.mode in ("LA", "P") else "RGB")
         buffer = io.BytesIO()
         image.save(buffer, "WEBP", quality=82, method=4)
-    temporary = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-    temporary.write_bytes(buffer.getvalue())
-    os.replace(temporary, target)
+    write_file(target, buffer.getvalue())
     return target
 
 
@@ -193,22 +201,14 @@ def remove_entry_image(table, entry_id):
     return jsonify({"removed": True})
 
 
-def try_image(connection, table, entry_id, url):
-    """Fetches the picture of a newly given image link; a failure is reported (German), not fatal."""
-    if not url:
-        return None
-    try:
-        key = download_image(url)
-    except ImageError as error:
-        return str(error)
-    connection.execute(f"UPDATE {TABLES[table]} SET image_key=? WHERE id=?", (key, entry_id))
-    return None
+NO_IMAGE = {"image_url": "", "image_key": ""}
 
 
 def change_image(current, fields):
     """Fetches the picture of a changed image link into `fields` (what is about to be saved) and
     returns why that failed (German) or None. When it fails, a picture the entry has stays, with
-    its link."""
+    its link. `current` is NO_IMAGE for a new entry. Called before anything is written: a write
+    under way would keep everybody else from saving until the picture is there."""
     if "image_url" not in fields or fields["image_url"] == current["image_url"]:
         return None
     fields["image_key"] = ""

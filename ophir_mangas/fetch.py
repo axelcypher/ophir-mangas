@@ -9,6 +9,7 @@ every redirect checked the same way, a size limit and a timeout.
 
 import ipaddress
 import json
+import re
 import socket
 from urllib.parse import urljoin, urlparse
 
@@ -66,6 +67,17 @@ def check_url(url):
     return parsed.geturl()
 
 
+class ContentType(str):
+    """'text/html' of a Content-Type header, with the `charset` it names ('' for none)."""
+
+    def __new__(cls, header):
+        kind, _, parameters = (header or "").partition(";")
+        content_type = super().__new__(cls, kind.strip().lower())
+        charset = re.search(r"charset\s*=\s*[\"']?([\w.:-]+)", parameters, re.I)
+        content_type.charset = charset.group(1) if charset else ""
+        return content_type
+
+
 def fetch(url, max_bytes, accept="*/*", session=None):
     """(final url, content type, body bytes). Raises FetchError."""
     http = session or requests
@@ -95,7 +107,7 @@ def fetch(url, max_bytes, accept="*/*", session=None):
                                  "Öffne sie im Browser und nutze das Lesezeichen „Zu Ophir Mangas“ oder trage die Daten von Hand ein.", blocked=True)
             if response.status_code >= 400:
                 raise FetchError(f"Die Seite antwortet mit Fehler {response.status_code}.")
-            return current, (response.headers.get("Content-Type") or "").split(";")[0].strip().lower(), read_body(response, max_bytes)
+            return current, ContentType(response.headers.get("Content-Type")), read_body(response, max_bytes)
         finally:
             response.close()
     raise FetchError("Zu viele Weiterleitungen.")

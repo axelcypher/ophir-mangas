@@ -345,13 +345,21 @@ def test_copies_come_back_without_a_preorder_deleted_in_the_meantime(client):
 
 # ---- what a restore still gets wrong -------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-4: von zwei Vorbestellungen desselben Bands ohne unterschiedliche Shop-, Datums- und Nummernangabe stellt die Wiederherstellung nur die erste wieder her")
 def test_two_alike_preorders_both_come_back(client):
     client.post("/api/preorders", json={"volume_id": 12, "status": "delivered", "ordered_at": "", "price": 7, "notes": "Erstauflage"})
     client.post("/api/preorders", json={"volume_id": 12, "status": "paid", "ordered_at": "", "price": 8, "notes": "Nachdruck"})
     other = login(ADMIN)
     apply(other, client.get("/api/export.json").get_json())
     assert [row["notes"] for row in query("SELECT notes FROM preorders WHERE user_id=2 ORDER BY id")] == ["Erstauflage", "Nachdruck"]
+
+
+def test_the_one_of_two_alike_preorders_that_is_still_there_is_not_added_again(client):
+    first, _ = [client.post("/api/preorders", json={"volume_id": 12, "price": price, "notes": notes}).get_json()["id"] for price, notes in ((7, "Erstauflage"), (8, "Nachdruck"))]
+    backup = client.get("/api/export.json").get_json()
+    client.delete(f"/api/preorders/{first}")
+    assert apply(client, backup).get_json()["preorders_skipped"] == 1
+    assert sorted(row["notes"] for row in query("SELECT notes FROM preorders")) == ["Erstauflage", "Nachdruck"]
+    assert apply(client, backup).get_json()["preorders_skipped"] == 2, "restored again, both are found"
 
 
 def test_copies_of_lookalikes_stay_with_their_own_volume(client):
@@ -408,7 +416,6 @@ def test_the_rest_of_a_replaced_collection_comes_back_when_a_volume_is_gone(clie
     assert "wertvoll" in [row["notes"] for row in query("SELECT notes FROM collection_entries")]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-13: nach zwei ersetzenden Wiederherstellungen lässt das Rückgängigmachen der ersten deren Einträge stehen")
 def test_two_replacing_restores_are_taken_back_one_after_the_other(client):
     client.post("/api/collection", json={"volume_id": 1, "notes": "ursprünglich"})
     answers = [apply(client, small("Spy x Family", collection=[{"volume_ref": 1, "notes": note}]), "replace") for note in ("Sicherung 1", "Sicherung 2")]
@@ -417,7 +424,6 @@ def test_two_replacing_restores_are_taken_back_one_after_the_other(client):
     assert [row["notes"] for row in query("SELECT notes FROM collection_entries")] == ["ursprünglich"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-34: Marktwerte stehen in der Sicherung, werden aber nicht wiederhergestellt")
 def test_market_values_come_back_with_the_volumes(client):
     client.post("/api/collection", json={"volume_id": LIMITED})
     client.post(f"/api/volumes/{LIMITED}/prices", json={"amount": 60})
@@ -426,6 +432,15 @@ def test_market_values_come_back_with_the_volumes(client):
     empty_instance()
     apply(client, backup)
     assert [row["amount"] for row in query("SELECT amount FROM price_observations")] == [60]
+
+
+def test_a_market_value_the_catalogue_has_is_not_replaced(client):
+    client.post("/api/collection", json={"volume_id": LIMITED})
+    client.post(f"/api/volumes/{LIMITED}/prices", json={"amount": 60})
+    backup = client.get("/api/export.json").get_json()
+    client.post(f"/api/volumes/{LIMITED}/prices", json={"amount": 70})
+    apply(client, backup)
+    assert [row["amount"] for row in query("SELECT amount FROM price_observations ORDER BY id")] == [60, 70]
 
 
 # ---- tables --------------------------------------------------------------------------------------
@@ -455,7 +470,6 @@ def test_a_gift_costs_nothing_and_an_unknown_price_is_empty(client):
     assert [row["Kaufpreis (EUR)"] for row in rows_of(client)] == ["0,00", ""]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-32: Texte, die mit = + - oder @ beginnen, kommen unverändert in die Tabelle, Excel führt sie beim Öffnen als Formel aus")
 @pytest.mark.parametrize("table", ["export.csv", "export/preorders.csv"])
 def test_csv_cells_are_never_formulas(client, table):
     for number, text in enumerate(("=1+1", "+49 123", "-2+3", "@SUM(A1)")):

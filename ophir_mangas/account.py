@@ -7,7 +7,7 @@ from flask import jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .shared_auth import refuse_when_slave
-from .web import app, db, login_required, user_id
+from .web import app, db, login_required, start_session, user_id
 
 
 @app.post("/api/settings")
@@ -76,6 +76,7 @@ def update_account_password():
         return jsonify({"error": "Aktuelles Passwort ist nicht korrekt."}), 401
     db().execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new_password), user_id()))
     db().commit()
+    start_session(user_id())   # this session goes on, every other one ends
     return jsonify({"saved": True})
 
 

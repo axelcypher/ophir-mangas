@@ -11,7 +11,7 @@ from . import search
 from .catalog import (CURRENCIES, FORMATS, GENRES, LANGUAGES, FieldError, clean_volume_fields, edition_name, find_volume_duplicate, insert_row,
                       is_admin, normalize_isbn, number_label, split_list, update_row, volume_in_use)
 from .config import now_iso
-from .images import change_image, try_image
+from .images import NO_IMAGE, change_image
 from .listing import (VOLUME_MODES, VOLUME_SORTS, Account, apply_filters, by_mode, edition_items, facets, sort_items, volume_items,
                       volume_order, volume_stats)
 from .prices import parse_amount, price_history, record_price
@@ -122,10 +122,12 @@ def duplicate_answer(connection, duplicate):
 
 
 def create_volume_row(connection, edition, fields, uid):
+    """Fetches the volume's picture, then inserts it; (id, image error)."""
+    image_error = change_image(NO_IMAGE, fields)
     stamp = now_iso()
     volume_id = insert_row(connection, "volumes", {**with_edition_defaults(fields, edition), "edition_id": edition["id"], "created_by": uid,
                                                    "created_at": stamp, "updated_at": stamp})
-    return volume_id, try_image(connection, "volumes", volume_id, fields.get("image_url"))
+    return volume_id, image_error
 
 
 @app.post("/api/volumes")
@@ -246,6 +248,10 @@ def global_search():
     digits = "".join(char for char in q if char.isdigit() or char in "Xx")
     if len(digits) >= 10 or any(char.isdigit() for char in q):
         scored = [(query.score(search.volume_fields(item)), item) for item in volume_items(connection, account)]
+        try:
+            digits = normalize_isbn(digits)   # an ISBN-10 ends on another check digit
+        except FieldError:
+            pass
         exact = [item for _, item in scored if len(digits) >= 10 and item["isbn"].endswith(digits[-10:])]
         # A number also hits ISBNs and longer numbers that contain it; the volume with just that number comes first.
         scored.sort(key=lambda pair: (-pair[0], pair[1]["number_label"] not in query.tokens))
