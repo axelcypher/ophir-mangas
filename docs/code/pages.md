@@ -19,7 +19,7 @@
 | GET/PUT | `/api/account/public-profile` | login | The owner's setting: `enabled`, `slug` (3-32 of `a-z0-9-`, unique), `name` (60), `show_wishlist`, `show_reading`, `theme` (`auto`/`light`/`dark`); `url` built on `PUBLIC_PROFILE_URL` or the request's root URL. Enabling needs a slug. |
 | GET | `/u/<slug>` | none | `templates/public.html`; 404 page when off or unknown. |
 | GET | `/api/public/<slug>` | none | `{name, slug, collection, stats (series, editions, volumes, read?), facets (language, publisher), show_reading, wishlist?}`; editions through `public_edition` only. |
-| GET | `/u/<slug>/images/<series|volumes>/<id>` | none | Thumbnail, or the full picture with `?size=full`: an owned volume, the cover of a shown edition, or the series picture of a shown edition without a cover; 404 otherwise. |
+| GET | `/u/<slug>/images/<series|volumes>/<id>` | none | Thumbnail, or with `?size=full` a WebP of at most 1600 px made from the picture (never the original file, which may name place and camera): an owned volume, the cover of a shown edition, or the series picture of a shown edition without a cover; 404 otherwise. |
 
 - `public_edition(item, profile)` / `public_volume` are the only shapes that leave the server for visitors: `id, series_id, name, series_title, original_title, authors, genres, demographic, publisher, language, format, status, total, owned, latest_release, cover` and the owned volumes (`id, number_label, title, variant, release_date`, picture fields, `owned`); with `show_reading` also the reading status and read marks. No prices, values, purchase data, conditions, storage places, notes, preorders or target prices.
 

@@ -52,7 +52,7 @@ All state is in the directory of `DATABASE_PATH` (`/data` in the container, the 
 
 - `ophir-mangas.db` - accounts and settings (`users`, `login_failures`, `user_settings`, `app_settings`), the catalogue (`series`, `editions`, `volumes`, `price_observations`), account data (`collection_entries`, `volume_reads`, `series_reading`, `collected_editions`, `watchlists`, `watchlist_entries`, `preorders`, `preorder_events`, `import_operations`) and `schema_migrations`.
 - `ophir-mangas.db.before-migration-NNNN` - copies taken before a migration (two kept).
-- `volume-images/` - every picture once (volume covers and series pictures), named by the SHA-256 of its bytes (uploads cannot be fetched again: back this up); `volume-thumbnails/` - WebP thumbnails, rebuildable.
+- `volume-images/` - every picture once (volume covers and series pictures), named by the SHA-256 of its bytes (uploads cannot be fetched again: back this up); `volume-thumbnails/` - WebP thumbnails and the larger versions public profiles show, rebuildable.
 - In the browser: only the theme cookie (`ophir_mangas_theme`), the session cookie and, with the shared sign-in, the host-wide `ophir_auth` cookie; there is no offline mode.
 
 ## External services
