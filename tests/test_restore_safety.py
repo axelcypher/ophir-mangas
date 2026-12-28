@@ -363,14 +363,14 @@ def test_copies_of_lookalikes_stay_with_their_own_volume(client):
     assert {row["notes"]: row["volume_id"] for row in query("SELECT * FROM collection_entries")} == {"Standard": 1, "Messe": bonus}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-12: ist ein Band der ersetzten Sammlung inzwischen gelöscht oder zusammengeführt, scheitert das Rückgängigmachen als Ganzes")
 def test_the_rest_of_a_replaced_collection_comes_back_when_a_volume_is_gone(client):
     gone = client.post("/api/volumes", json={"edition_id": AOT_DE, "number": 99}).get_json()["id"]
     client.post("/api/collection", json={"volume_id": gone})
     client.post("/api/collection", json={"volume_id": 1, "notes": "wertvoll"})
     answer = apply(client, {"format": "ophir-mangas-backup"}, "replace")
     client.delete(f"/api/volumes/{gone}")
-    assert undo(client, answer).status_code == 200
+    taken_back = undo(client, answer)
+    assert taken_back.status_code == 200 and taken_back.get_json()["skipped"] == 1
     assert "wertvoll" in [row["notes"] for row in query("SELECT notes FROM collection_entries")]
 
 

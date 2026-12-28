@@ -395,7 +395,11 @@ def undo_import(operation_id):
     delete("volume_reads", changes.get("reads"), "user_id=?", "volume_id")
     delete("series_reading", changes.get("reading"), "user_id=?", "series_id")
     delete("collected_editions", changes.get("collecting"), "user_id=?", "edition_id")
+    skipped = 0
     for row in changes.get("replaced") or []:
+        if not connection.execute("SELECT 1 FROM volumes WHERE id=?", (row["volume_id"],)).fetchone():
+            skipped += 1   # its volume was deleted or merged since; the rest comes back
+            continue
         if row.get("preorder_id") and not connection.execute("SELECT 1 FROM preorders WHERE id=?", (row["preorder_id"],)).fetchone():
             row["preorder_id"] = None   # deleted since; the copies stay
         columns = [key for key in row if key != "id"]
@@ -412,4 +416,4 @@ def undo_import(operation_id):
             connection.execute("DELETE FROM series WHERE id=? AND created_by=?", (series_id, uid))
     connection.execute("UPDATE import_operations SET undone_at=? WHERE id=?", (now_iso(), operation_id))
     connection.commit()
-    return jsonify({"undone": True})
+    return jsonify({"undone": True, **({"skipped": skipped} if skipped else {})})

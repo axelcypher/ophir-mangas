@@ -11,7 +11,7 @@
 | GET | `/api/export/preorders.csv` | Preorders as a table. |
 | POST | `/api/import/json/preview` | `{data}`: what a restore would do, `series_new`, `editions_new`, `volumes_new` among them. |
 | POST | `/api/import/json/apply` | `{data, strategy: add|replace}`: matches series, editions and volumes with the duplicate rules of catalog.py and creates the missing ones, then adds preorders (one already there, same volume, shop, order date and number, is skipped), copies (`replace` replaces the collection), read marks, reading statuses and collected editions the account does not have yet, and wishlist entries (lists merged by name). Returns what it did and the `operation_id`. |
-| POST | `/api/import/<id>/undo` | Only the latest restore: removes what it added, puts a replaced collection back, deletes catalogue entries it created that nothing uses. |
+| POST | `/api/import/<id>/undo` | Only the latest restore: removes what it added, puts a replaced collection back (a copy whose volume is gone is left out and counted in the answer, `skipped`), deletes catalogue entries it created that nothing uses. |
 
 - Every entry of a backup is checked like a form (`clean_*_fields`); a broken one stops the restore with a German message (400) and nothing is written.
 
