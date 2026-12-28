@@ -354,13 +354,47 @@ def test_two_alike_preorders_both_come_back(client):
     assert [row["notes"] for row in query("SELECT notes FROM preorders WHERE user_id=2 ORDER BY id")] == ["Erstauflage", "Nachdruck"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-5: absichtlich doppelt angelegte Bände (gleiche ISBN) fallen beim Wiederherstellen zusammen, das Exemplar hängt danach am falschen Band")
 def test_copies_of_lookalikes_stay_with_their_own_volume(client):
     bonus = client.post("/api/volumes", json={"edition_id": AOT_DE, "number": 1, "variant": "Messe-Ausgabe", "isbn": "9783551799012", "force": True}).get_json()["id"]
     client.post("/api/collection", json={"volume_id": 1, "notes": "Standard"})
     client.post("/api/collection", json={"volume_id": bonus, "notes": "Messe"})
     apply(client, client.get("/api/export.json").get_json(), "replace")
     assert {row["notes"]: row["volume_id"] for row in query("SELECT * FROM collection_entries")} == {"Standard": 1, "Messe": bonus}
+
+
+def test_a_copy_goes_to_the_lookalike_with_the_same_details(client):
+    def create(variant):
+        return client.post("/api/volumes", json={"edition_id": AOT_DE, "number": 5, "variant": variant, "isbn": "9783551799050", "force": True}).get_json()["id"]
+    create("Schuber")
+    signed = create("Signiert")
+    client.post("/api/collection", json={"volume_id": signed, "notes": "teuer"})
+    apply(client, client.get("/api/export.json").get_json(), "replace")
+    assert [row["volume_id"] for row in query("SELECT volume_id FROM collection_entries")] == [signed]
+
+
+def test_a_lookalike_the_catalogue_does_not_have_is_created(client):
+    client.post("/api/collection", json={"volume_id": LIMITED, "notes": "Limitiert"})
+    client.post("/api/collection", json={"volume_id": 5, "notes": "Standard"})
+    query("UPDATE volumes SET isbn='9783551799050' WHERE id=?", (LIMITED,))
+    backup = client.get("/api/export.json").get_json()
+    query("DELETE FROM collection_entries")
+    query("DELETE FROM volumes WHERE id=?", (LIMITED,))
+    assert client.post("/api/import/json/preview", json={"data": backup}).get_json()["volumes_new"] == 1
+    assert apply(client, backup).get_json()["volumes_created"] == 1
+    owned = {row["notes"]: row for row in query("SELECT c.notes,c.volume_id,v.variant FROM collection_entries c JOIN volumes v ON v.id=c.volume_id")}
+    assert owned["Standard"]["volume_id"] == 5 and owned["Limitiert"]["variant"] == "Limited Edition"
+    assert apply(client, backup).get_json()["volumes_created"] == 0, "restored again, both are found"
+
+
+def test_two_series_of_the_same_title_keep_their_own_volumes(client):
+    second = client.post("/api/series", json={"title": "Spy x Family", "authors": "Jemand anderes", "force": True}).get_json()["id"]
+    edition = client.post("/api/editions", json={"series_id": second, "publisher": "Kazé", "language": "de", "format": "Taschenbuch"}).get_json()["id"]
+    volume = client.post("/api/volumes", json={"edition_id": edition, "number": 1}).get_json()["id"]
+    client.post("/api/collection", json={"volume_id": volume, "notes": "zweite"})
+    client.post("/api/collection", json={"volume_id": 12, "notes": "erste"})
+    answer = apply(client, client.get("/api/export.json").get_json(), "replace").get_json()
+    assert (answer["series_created"], answer["editions_created"], answer["volumes_created"]) == (0, 0, 0)
+    assert {row["notes"]: row["volume_id"] for row in query("SELECT * FROM collection_entries")} == {"zweite": volume, "erste": 12}
 
 
 def test_the_rest_of_a_replaced_collection_comes_back_when_a_volume_is_gone(client):
