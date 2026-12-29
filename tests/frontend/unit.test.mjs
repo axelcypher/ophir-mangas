@@ -19,6 +19,11 @@ set('state.boot', {
 });
 
 describe('text and money', () => {
+  test('the currencies to choose from are text', () => {
+    const html = run(`currencySelect('<b>',['EUR'])`);
+    assert.ok(html.includes('<option selected>&lt;b&gt;</option>') && !html.includes('<b>'), html);
+  });
+
   test('escapeHtml neutralises markup', () => {
     assert.equal(run(`escapeHtml('<img src=x onerror="a&b">')`), '&lt;img src=x onerror=&quot;a&amp;b&quot;&gt;');
     assert.equal(run(`escapeHtml(null)`), '');

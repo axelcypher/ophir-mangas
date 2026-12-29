@@ -61,7 +61,7 @@ The shared catalogue in three levels (docs/adr/0001): `catalog.py` holds the rul
 ### search.py
 
 - `score(query, text1, weight1, ...)` (SQL `search_score`), `query(text)`, `edition_fields(item)` / `volume_fields(item)` with the weights: titles 4, other titles, ISBN and number 3, authors and publisher 2, label, format, genres, variant 1, description 0.4.
-- Every word must be in some field; words of 4+ letters without digits may be one edit off (two from 8 letters). Text with `| ^ $ \ [ ] * + ? { }` is matched literally or as a regular expression.
+- Every word must be in some field; words of 4+ letters without digits may be one edit off (two from 8 letters). Text with `| ^ $ \ [ ] * + ? { }` is matched literally or as a regular expression. Expressions run on RE2 (`google-re2`), whose time grows only with the text; lookarounds and back-references do not exist there, such a query counts as typed, and `\w`, `\d`, `\b` mean ASCII.
 
 ## Dependencies
 
