@@ -3,7 +3,7 @@
 - A gap is a number of a collected edition that has been released and that the account owns in no
   variant (listing.summarize). The catalogue may lack the volume itself (a number between two that
   are there, or below the count of a completed edition); such a gap has no volume to open.
-- The calendar lists the volumes due from the start of last month on, of the collected editions
+- The calendar lists the volumes due from the start of last month (or 45 days ago) on, of the collected editions
   and of what is on the account's wishlists, by month, and what came out lately and is not owned.
 """
 
@@ -60,10 +60,11 @@ def month_start(day, months_back=0):
 def calendar(connection, uid, months=6):
     account = Account(connection, uid)
     today = date.fromisoformat(today_iso())
-    start = month_start(today, 1).isoformat()
     end_month = month_start(today, -months)
     end = end_month.isoformat()[:7]
     recent_from = (today - timedelta(days=RECENT_DAYS)).isoformat()
+    # In early March the 45 days reach further back than the start of last month.
+    start = min(month_start(today, 1).isoformat(), recent_from)
     edition_ids = sorted(account.collected | set(account.wished_editions))
     conditions, params = [], []
     if edition_ids:

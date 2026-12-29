@@ -22,7 +22,7 @@
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/api/gaps` | `{editions, stats}`: every collected edition with gaps, most first; each gap `{number_label, volume}` (`volume` null when the catalogue lacks that number). `stats`: `editions`, `gaps`, `uncatalogued`, `estimate` (list prices in euros). |
-| GET | `/api/calendar?months=6` | `{months: [{month, volumes}], recent, undated}`: volumes of collected or wished editions and wished volumes, due from the start of last month to `months` ahead; `recent` what came out in the last 45 days and is not owned; `undated` how many of those volumes have no date. A date known only to the month or year is compared as far as it goes; a bare year (`month` "2026") comes after that year's months. Each volume item carries `collecting`. |
+| GET | `/api/calendar?months=6` | `{months: [{month, volumes}], recent, undated}`: volumes of collected or wished editions and wished volumes, due from the start of last month (or 45 days ago, whichever is earlier) to `months` ahead; `recent` what came out in the last 45 days and is not owned; `undated` how many of those volumes have no date. A date known only to the month or year is compared as far as it goes; a bare year (`month` "2026") comes after that year's months. Each volume item carries `collecting`. |
 
 - `gap_overview`, `calendar`, `dashboard_planning(uid)` (gap count, the next 8 releases of three months, 6 recent ones).
 
