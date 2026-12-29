@@ -58,6 +58,14 @@ def test_lately_means_the_last_45_days_and_not_owned(client, today):
     assert shown(client) == ({}, [young]) and old
 
 
+def test_lately_reaches_45_days_back_after_a_short_month(client, today):
+    today("2026-03-01")
+    client.put(f"/api/editions/{SPY_DE}/collecting")
+    add(client, 3, "2026-01-14")
+    first, later = add(client, 4, "2026-01-15"), add(client, 5, "2026-01-25")
+    assert shown(client) == ({}, [later, first])
+
+
 def test_a_volume_known_to_the_month_came_out_lately(client, today):
     today("2026-12-15")
     client.put(f"/api/editions/{SPY_DE}/collecting")
