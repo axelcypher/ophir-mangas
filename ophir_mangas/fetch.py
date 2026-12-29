@@ -4,7 +4,8 @@ and asking the bibliographic services a lookup needs (lookup.py).
 The server makes these requests on a user's behalf, so they are kept to the public internet:
 only http(s), only hosts that resolve to public addresses (no loopback, private network,
 link-local or the like -- the app must not become a way to look into the network it runs in),
-every redirect checked the same way, a size limit and a timeout.
+every redirect checked the same way, a size limit and a timeout. The address is checked where the
+connection is made, so what is checked is what is connected to.
 """
 
 import ipaddress
@@ -14,11 +15,16 @@ import socket
 from urllib.parse import urljoin, urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.connection import HTTPConnection, HTTPSConnection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.exceptions import NameResolutionError
 
 USER_AGENT = "Mozilla/5.0 (compatible; OphirMangas/1.0; +https://github.com/axelcypher/ophir-mangas)"
 TIMEOUT_SECONDS = 15
 MAX_REDIRECTS = 5
 UNREADABLE_URL = "Die Adresse ist nicht lesbar."
+LOCAL_ADDRESS = "Adressen im lokalen Netz werden nicht abgerufen."
 
 
 class FetchError(Exception):
@@ -63,8 +69,65 @@ def check_url(url):
     except (requests.RequestException, ValueError):
         raise FetchError(UNREADABLE_URL)
     if not public_address(host):
-        raise FetchError("Adressen im lokalen Netz werden nicht abgerufen.")
+        raise FetchError(LOCAL_ADDRESS)
     return parsed.geturl()
+
+
+class PublicConnection:
+    """Mixed into urllib3's connections: looks the host up once and connects to the addresses found,
+    all of which have to be public. Host header, server name and certificate stay the host's."""
+
+    def _new_conn(self):
+        name = self._dns_host
+        try:
+            found = socket.getaddrinfo(name.strip("[]"), self.port, type=socket.SOCK_STREAM)
+        except (socket.gaierror, UnicodeError) as error:
+            raise NameResolutionError(self.host, self, error) from error
+        addresses = list(dict.fromkeys(info[4][0] for info in found))
+        if not addresses or not all(public_address(address) for address in addresses):
+            raise FetchError(LOCAL_ADDRESS)
+        try:
+            for number, address in enumerate(addresses, 1):
+                self._dns_host = address
+                try:
+                    return super()._new_conn()
+                except Exception:
+                    if number == len(addresses):
+                        raise
+        finally:
+            self._dns_host = name
+
+
+class PublicHTTPConnection(PublicConnection, HTTPConnection):
+    pass
+
+
+class PublicHTTPSConnection(PublicConnection, HTTPSConnection):
+    pass
+
+
+class PublicHTTPPool(HTTPConnectionPool):
+    ConnectionCls = PublicHTTPConnection
+
+
+class PublicHTTPSPool(HTTPSConnectionPool):
+    ConnectionCls = PublicHTTPSConnection
+
+
+class PublicAdapter(HTTPAdapter):
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = {"http": PublicHTTPPool, "https": PublicHTTPSPool}
+
+
+class PublicSession(requests.Session):
+    """A session that connects to public addresses only. (Through a proxy set in the environment,
+    the proxy makes the connection.) One per fetch: sites get no cookies of an earlier one."""
+
+    def __init__(self):
+        super().__init__()
+        self.mount("http://", PublicAdapter())
+        self.mount("https://", PublicAdapter())
 
 
 class ContentType(str):
@@ -80,7 +143,7 @@ class ContentType(str):
 
 def fetch(url, max_bytes, accept="*/*", session=None):
     """(final url, content type, body bytes). Raises FetchError."""
-    http = session or requests
+    http = session or PublicSession()
     current = check_url(url)
     for _ in range(MAX_REDIRECTS + 1):
         try:
@@ -131,7 +194,7 @@ def post_json(url, payload, max_bytes=2 * 1024 * 1024, session=None):
     The same guards as fetch(), except that a redirect is refused rather than followed: an API
     that sends a POST elsewhere is not answering it, and following would repeat the body to a
     host nobody checked. Raises FetchError (with the HTTP status where there was one)."""
-    http = session or requests
+    http = session or PublicSession()
     target = check_url(url)
     try:
         response = http.post(target, json=payload, headers={"User-Agent": USER_AGENT, "Accept": "application/json"},

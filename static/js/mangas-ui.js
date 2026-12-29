@@ -959,7 +959,7 @@ function formField(values,[key,label,{wide=false,list=null,placeholder='',option
 }
 const formSection=(title,body)=>`<section class="fig-form-section"><h3>${title}</h3><div class="dl-grid fig-form-grid">${body}</div></section>`;
 const choiceOptions=(entries,empty='–')=>[['',empty],...Object.entries(entries||{})];
-const currencySelect=(value,currencies)=>`<select class="dl-control" data-field="currency" aria-label="Währung">${[...new Set([...(currencies||['EUR','JPY','USD']),value||'EUR'])].map(code=>`<option ${(value||'EUR')===code?'selected':''}>${code}</option>`).join('')}</select>`;
+const currencySelect=(value,currencies)=>`<select class="dl-control" data-field="currency" aria-label="Währung">${[...new Set([...(currencies||['EUR','JPY','USD']),value||'EUR'])].map(code=>`<option ${(value||'EUR')===code?'selected':''}>${escapeHtml(code)}</option>`).join('')}</select>`;
 
 // Saves a form; on a duplicate (409) it says so in the note and offers the existing entry or saving anyway.
 async function saveWithDuplicateCheck(modal,noteSelector,saveFn,{openLabel,openExisting}){
