@@ -124,7 +124,6 @@ def test_a_silent_provider_is_not_waited_for_forever(anonymous, provider, limits
     assert limits["/.well-known/openid-configuration"] and limits["/userinfo"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-29: der Abruf der Tokens beim Anbieter hat kein Zeitlimit")
 def test_a_provider_silent_at_the_tokens_is_not_waited_for_forever(anonymous, provider, limits):
     back(anonymous, start(anonymous)["state"])
     assert limits["/token"]
@@ -161,7 +160,6 @@ def test_an_account_without_a_password_has_no_way_in_with_one(anonymous, passwor
     assert anonymous.post("/login", data={"username": "demo", "password": password}).status_code == 401
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason='BUG OM-30: „kim“ gilt neben „Kim“ als frei, danach lässt sich keins der beiden Konten mehr bearbeiten')
 def test_an_account_from_the_provider_can_be_managed_next_to_a_similar_name(admin, anonymous, provider):
     admin.post("/api/admin/users", json={"username": "Kim", "password": "a-long-password"})
     back(anonymous, start(anonymous)["state"])
@@ -169,6 +167,30 @@ def test_an_account_from_the_provider_can_be_managed_next_to_a_similar_name(admi
     # The dialog sends the whole account, whatever was changed.
     saved = admin.patch(f"/api/admin/users/{mine['id']}", json={**{key: mine[key] for key in ("username", "display_name", "email")}, "role": "admin"})
     assert saved.status_code == 200, saved.get_json()
+
+
+def test_a_new_password_ends_the_other_sessions(client):
+    elsewhere = login(DEMO)
+    changed = client.post("/api/account/password", json={"current_password": DEMO[1], "new_password": "ein-neues-passwort"})
+    assert changed.get_json() == {"saved": True} and client.get("/api/bootstrap").status_code == 200, "this one goes on"
+    assert elsewhere.get("/api/bootstrap").status_code == 401
+
+
+def test_a_password_set_by_an_admin_ends_the_accounts_sessions_and_not_the_admins(admin, client):
+    ids = {row["username"]: row["id"] for row in query("SELECT id, username FROM users")}
+    for name in ("demo", "admin"):
+        assert admin.patch(f"/api/admin/users/{ids[name]}", json={"password": "ein-neues-passwort"}).status_code == 200
+    assert client.get("/api/bootstrap").status_code == 401
+    assert admin.get("/api/bootstrap").status_code == 200
+    assert login(("demo", "ein-neues-passwort")).get("/api/bootstrap").status_code == 200
+
+
+def test_an_ended_session_links_no_identity_to_the_account(client, provider):
+    elsewhere = login(DEMO)
+    state = start(elsewhere)["state"]
+    client.post("/api/account/password", json={"current_password": DEMO[1], "new_password": "ein-neues-passwort"})
+    assert back(elsewhere, state) == "/login?error=state_mismatch"
+    assert query("SELECT oauth_subject FROM users WHERE username='demo'") == [{"oauth_subject": ""}]
 
 
 def test_the_sign_in_of_a_deleted_account_opens_no_other_one(admin):

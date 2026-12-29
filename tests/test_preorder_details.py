@@ -152,16 +152,23 @@ def test_the_overview_adds_up_open_orders_only(client):
         "open": 2, "open_copies": 3, "open_total": 150.5, "paid": 40, "outstanding": 110.5, "cancelled": 1, "delivered": 1}
 
 
+def test_a_copy_that_comes_back_belongs_to_its_own_arrived_preorder_only(client):
+    arrived, open_one = order(client, status="delivered"), order(client)
+    foreign = order(login(ADMIN), status="delivered")
+    add = lambda preorder, volume_id=None: client.post("/api/collection", json={
+        "volume_id": volume_id or preorder["volume_id"], "preorder_id": preorder["id"]}).get_json()["preorder_id"]
+    assert add(arrived) == arrived["id"]
+    assert add(open_one) is None and add(foreign) is None and add(arrived, FRIEREN_1 if arrived["volume_id"] != FRIEREN_1 else SPY_1) is None
+
+
 # ---- When it was ordered, when it comes ---------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-14: bleibt „Bestellt am“ im Dialog leer (dort steht „heute“), hat die Vorbestellung kein Bestelldatum")
 def test_an_order_without_a_date_was_placed_today(client):
     now = clock.datetime.now(clock.timezone.utc)
     assert order(client, ordered_at="")["ordered_at"] in {now.date().isoformat(), now.astimezone().date().isoformat()}
 
 
 @pytest.mark.skipif(not hasattr(time, "tzset"), reason="the time zone of a process cannot be changed here")
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-14: „heute“ ist der Tag in UTC, kurz nach Mitternacht also noch gestern")
 def test_today_is_the_day_on_the_clock_on_the_wall(client, monkeypatch):
     monkeypatch.setenv("TZ", "Europe/Berlin")
     time.tzset()
@@ -193,13 +200,11 @@ def test_only_a_changed_release_is_noted(client):
     assert open_end["delays"] == 0, "no longer known is not a later month"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-15: eine Vorbestellung, von der nur das Jahr bekannt ist, gilt das ganze Jahr über als überfällig")
 def test_a_release_some_time_this_year_is_not_overdue(client):
     order(client, expected_release=str(clock.datetime.now(clock.timezone.utc).year))
     assert client.get("/api/preorders").get_json()["stats"]["overdue"] == 0
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-15: wird aus dem Jahr ein Monat desselben Jahres, zählt das als Verschiebung")
 def test_a_release_becoming_more_precise_is_no_delay(client):
     preorder = order(client, expected_release="2099")
     assert change(client, preorder, expected_release="2099-05")["delays"] == 0

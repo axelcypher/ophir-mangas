@@ -7,11 +7,13 @@
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/api/preorders?status=` | `open` (default: ordered, paid, shipped), one status, or `all`. Returns `{preorders, stats, statuses}`; `stats` always over all of the account's preorders: `open`, `open_copies`, `outstanding`, `open_total`, `paid`, `due_this_month`, `overdue`, `next_month`, `delivered`, `cancelled`, `postponed`. |
-| POST | `/api/preorders` | `{volume_id, status, shop, order_number, ordered_at (default today), quantity (1-99), price, shipping, paid, expected_release (default the volume's release date), tracking, notes, delivered_at, remove_from_wishlists}`. Without a price, the list price in euros times the quantity. 201 with the row. |
+| POST | `/api/preorders` | `{volume_id, status, shop, order_number, ordered_at (default today, also when empty), quantity (1-99), price, shipping, paid, expected_release (default the volume's release date), tracking, notes, delivered_at, remove_from_wishlists}`. Without a price, the list price in euros times the quantity. 201 with the row. |
 | PATCH | `/api/preorders/<id>` | Any subset; only the owner's (404 otherwise). |
 | DELETE | `/api/preorders/<id>` | Booked copies stay (their `preorder_id` becomes NULL). |
 
 A row (`preorder_rows(uid, where, params)`, also used by the volume detail): the table's columns plus `number`, `number_label`, `volume_title`, `variant`, `isbn`, `volume_release`, `edition_id`, `edition_name`, `publisher`, `language`, `series_id`, `series_title`, picture fields, `total`, `outstanding`, `events`, `delays`, `booked_entry_ids`. Order: open first, then by expected release.
+
+`delays` and `overdue` compare a release only as far as it is known (`later_month`): "2026" is overdue once 2026 is over, and "2026" becoming "2026-12" is no delay.
 
 Status effects (`apply_status_side_effects`):
 

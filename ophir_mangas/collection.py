@@ -102,11 +102,21 @@ def insert_entry(connection, uid, volume_id, fields):
                               (uid, volume_id, stamp, stamp, *fields.values())).lastrowid
 
 
+def booked_by(connection, uid, volume_id, preorder_id):
+    """The preorder a removed copy that comes back belongs to: the account's own, of this volume and
+    arrived; None for any other."""
+    if not isinstance(preorder_id, int):
+        return None
+    row = connection.execute("SELECT id FROM preorders WHERE id=? AND user_id=? AND volume_id=? AND status='delivered'",
+                             (preorder_id, uid, volume_id)).fetchone()
+    return row["id"] if row else None
+
+
 @app.post("/api/collection")
 @login_required
 def add_collection_entry():
     """{volume_id, quantity, condition, first_printing, extras, purchase_price, purchased_at, shop,
-    location, notes}; `volume_ids` instead adds the same to each (a run bought at once)."""
+    location, notes, preorder_id (when undoing a removal)}; `volume_ids` instead adds the same to each (a run bought at once)."""
     payload = request.get_json(force=True) or {}
     uid, connection = user_id(), db()
     fields, error = clean_entry_fields(payload)
@@ -122,7 +132,8 @@ def add_collection_entry():
     found = {row[0] for row in connection.execute(f"SELECT id FROM volumes WHERE id IN ({','.join('?' for _ in volume_ids)})", volume_ids)}
     if found != set(volume_ids):
         return jsonify({"error": "Band nicht gefunden."}), 404
-    entry_ids = [insert_entry(connection, uid, volume_id, fields) for volume_id in volume_ids]
+    entry_ids = [insert_entry(connection, uid, volume_id, {**fields, "preorder_id": booked_by(connection, uid, volume_id, payload.get("preorder_id"))})
+                 for volume_id in volume_ids]
     connection.commit()
     if "volume_ids" in payload:
         return jsonify({"created": entry_ids}), 201

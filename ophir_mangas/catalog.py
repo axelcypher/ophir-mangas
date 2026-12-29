@@ -186,7 +186,7 @@ def clean_choice(payload, key, choices, fields, label):
 
 def clean_price(payload, fields, label):
     if "list_price" in payload:
-        fields["list_price"], error = parse_amount(payload["list_price"], label)
+        fields["list_price"], error = parse_amount(payload["list_price"], label, any_currency=True)
         if error:
             raise FieldError(error)
     if "currency" in payload:

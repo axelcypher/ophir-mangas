@@ -20,7 +20,7 @@
 
 ### mangas-ui.js
 
-- Tiles and grids: `editionTile` (cover, owned/total, ★ collecting, gaps, VB, heart = whole edition on the default list, ＋ = the next missing volume, owned and read progress, next release), `volumeTile`, `renderGrid(container, items, {tile, empty})` (pages of 180), `quickAddVolume`, `quickAddNext`, `setRead`, `toggleEditionWish`, `toggleVolumeWish`.
+- Tiles and grids: `editionTile` (cover, owned/total, ★ collecting, gaps, VB, heart = whole edition on the default list, on a wishlist's page on that list, ＋ = the next missing volume, owned and read progress, next release), `volumeTile`, `renderGrid(container, items, {tile, empty})` (pages of 180), `quickAddVolume`, `quickAddNext`, `setRead`, `toggleEditionWish`, `toggleVolumeWish`.
 - `filterBar` / `wireFilterBar` / `filterQuery`; groups: `groupSwitch` (Ausgaben · Bände · Reihe · Verlag · Autor:in · Genre · Sprache · Zielgruppe), `wireGroups`, `gridQuery`, `syncOpenGroup`, `openGroup`, `groupHead`, `groupTile`, `renderGroupGrid`, `restoreGroupings`.
 - `openEdition(id)` - the edition dialog (`#edition-modal`): head with collect toggle, reading status, "Bände besitze ich …" (`openOwnRange`: ranges like `1-12, 14`, missing numbers created first), "Gelesen bis …" (`openReadThrough`), wish, new volume, edit; the slots (`slotHtml`: cover, number, read badge, release date, variants, gap/later outlines, quick ＋ and ✓ on hover or in quick edit; an empty slot creates its volume); special volumes; facts and other editions.
 - `openVolume(id, tab)` - the volume dialog (`#volume-modal`, over the edition dialog) with previous/next and tabs `copies`, `preorders`, `value`, `lists`, `info`; `openSeriesDialog(id)`.

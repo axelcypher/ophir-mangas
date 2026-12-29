@@ -51,7 +51,6 @@ def test_broken_characters_do_not_stop_the_import(read):
     assert read(b"<title>Titan \xff\xfe Band 5</title>")["volume"]["number"] == "5"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-26: der Zeichensatz aus dem HTTP-Kopf geht in fetch() verloren, japanische Namen werden unlesbar")
 def test_a_page_is_read_in_the_encoding_the_server_names(client, monkeypatch):
     monkeypatch.setattr(ophir_mangas.fetch, "public_address", lambda host: True)
     with local_web() as web:
@@ -79,12 +78,10 @@ def test_what_a_shop_asks_for_it(read, offers, price, currency):
 PRICE_LIST = [{"@type": "UnitPriceSpecification", "price": "7.50", "priceCurrency": "EUR", "valueAddedTaxIncluded": True}]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-27: steht der Preis in einer Liste (priceSpecification, so gibt ihn WooCommerce aus), wird er nicht gelesen")
 def test_a_price_in_a_list_of_price_specifications(read):
     assert price_of(read(book(offers=[{"@type": "Offer", "priceSpecification": PRICE_LIST}]))) == (7.5, "EUR")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-27: steht neben dieser Liste ein Preis ohne Währung, endet der Import mit Fehler 500")
 def test_a_price_next_to_a_list_of_price_specifications(read):
     assert price_of(read(book(offers={"price": "7.50", "priceSpecification": PRICE_LIST})))[0] == 7.5
 
@@ -176,7 +173,6 @@ def test_the_printed_book_is_often_an_example_of_the_work(read):
     assert (result["volume"]["isbn"], result["volume"]["pages"], result["edition"]) == ("9783551799067", 192, {"language": "de", "format": "Taschenbuch"})
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason='BUG OM-36: die Seitenzahl wird nur als Zahl gelesen; als Text ("192"), wie im Beispiel von schema.org, fehlt sie')
 def test_the_page_count_written_as_text(read):
     assert read(book(numberOfPages="192"))["volume"].get("pages") == 192
 
@@ -189,7 +185,6 @@ def test_the_release_as_the_page_says_it(read, text, date):
     assert read(table(Erscheinungsdatum=text))["volume"].get("release_date") == date
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-37: ein ausgeschriebenes Datum (Amazon) verliert den Tag, „December 2, 2026“ sogar den Monat; der Band gilt dann zu lange als nicht erschienen")
 @pytest.mark.parametrize("text", ["2. Dezember 2026", "2 December 2026", "December 2, 2026"])
 def test_the_day_of_a_date_written_out(read, text):
     assert read(table(Erscheinungstermin=text))["volume"].get("release_date") == "2026-12-02"

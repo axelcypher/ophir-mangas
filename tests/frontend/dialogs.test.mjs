@@ -1,6 +1,5 @@
 // The dialogs that write: what is saved is what was meant, an untouched dialog changes nothing,
 // "Rückgängig" brings back what was there, and texts from the shared catalogue stay texts.
-// Known faults are marked { todo: 'BUG OM-…' }: they fail today, and the mark goes with the fault.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { chromePath, startBrowser, startServer } from './harness.mjs';
@@ -147,7 +146,7 @@ describe('dialogs in the browser', { skip }, () => {
     assert.deepEqual(page.problems.splice(0), []);
   });
 
-  test('a removed copy that comes back still belongs to its preorder', { todo: 'BUG OM-22: „Rückgängig“ verwirft die Verbindung zur Vorbestellung, deren nächste Korrektur erreicht das Exemplar nicht mehr' }, async () => {
+  test('a removed copy that comes back still belongs to its preorder', async () => {
     const order = await api('/api/preorders', 'POST', { volume_id: FRIEREN_2, price: 9, status: 'delivered' });
     await openVolume(FRIEREN_2);
     await click('[data-delete-entry]');
@@ -187,7 +186,7 @@ describe('dialogs in the browser', { skip }, () => {
       assert.deepEqual(await wishes(), { [own.id]: [4, 'nur Erstauflage'], [second]: [4, 'gebraucht'] });
     });
 
-    test('a wish that is refused leaves no empty list behind', { todo: 'BUG OM-23: die neue Liste ist angelegt, bevor der Zielpreis geprüft ist' }, async () => {
+    test('a wish that is refused leaves no empty list behind', async () => {
       const names = () => page.evaluate(`api('/api/watchlists').then(answer=>(answer.lists||answer).map(list=>list.name))`);
       const before = await names();
       await page.evaluate(`(openWishDialog('volumes',${SPY_2}),1)`);
@@ -199,7 +198,7 @@ describe('dialogs in the browser', { skip }, () => {
       assert.deepEqual(await names(), before);
     });
 
-    test('the heart of an edition on a second list takes it off that list', { todo: 'BUG OM-25: das Herz fragt immer die Standardliste' }, async () => {
+    test('the heart of an edition on a second list takes it off that list', async () => {
       await api(`/api/watchlists/${second}/editions`, 'POST', { edition_id: FRIEREN_EN, note: 'ab Band 1' });
       await page.evaluate(`refreshCounts().then(()=>1)`);
       await page.route('watchlist', second);
@@ -263,7 +262,7 @@ describe('dialogs in the browser', { skip }, () => {
       assert.deepEqual([volumes[0], volumes.at(-1)], [[1, '', 1], [2, 'Limited Edition', 0]]);
     });
 
-    test('a volume the catalogue has only as a special edition is added too', { todo: 'BUG OM-44: „Die hast du alle schon“, obwohl weder Band noch Exemplar angelegt wird' }, async () => {
+    test('a volume the catalogue has only as a special edition is added too', async () => {
       const made = await newEdition('Nur als Sonderausgabe', [1]);
       await api('/api/volumes', 'POST', { edition_id: made.edition, number: 2, variant: 'Limited Edition' });
       await own(made.edition, '2');
@@ -401,7 +400,7 @@ describe('dialogs in the browser', { skip }, () => {
     assert.deepEqual(page.problems.splice(0), []);
   });
 
-  test('a price in a currency the form does not know keeps it', { todo: 'BUG OM-20: gespeichert wird EUR mit demselben Betrag' }, async () => {
+  test('a price in a currency the form does not know keeps it', async () => {
     const [id] = (await newEdition('Aus Schweden')).volumes;
     await api(`/api/volumes/${id}`, 'PATCH', { list_price: 89, currency: 'SEK' });
     await openVolume(id);
@@ -423,7 +422,7 @@ describe('dialogs in the browser', { skip }, () => {
     assert.deepEqual(page.problems.splice(0), []);
   });
 
-  test('a second click on the save button adds nothing twice', { todo: 'BUG OM-24: „Hinzufügen“ und „Vorbestellung anlegen“ werden beim Speichern nicht gesperrt' }, async () => {
+  test('a second click on the save button adds nothing twice', async () => {
     const [id] = (await newEdition('Doppelklick')).volumes;
     await openVolume(id);
     await click('[data-volume-action="copy"]');
@@ -436,7 +435,7 @@ describe('dialogs in the browser', { skip }, () => {
     assert.deepEqual([entries.length, preorders.length], [1, 1]);
   });
 
-  test('a second click does not add a whole shelf twice', { todo: 'BUG OM-24: auch „Welche Bände besitzt du?“ bleibt beim Speichern bedienbar' }, async () => {
+  test('a second click does not add a whole shelf twice', async () => {
     const made = await newEdition('Regal doppelt', [1, 2, 3]);
     await openEdition(made.edition);
     await click('[data-edition-action="own"]');

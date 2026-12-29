@@ -33,7 +33,7 @@ Empty values are left out; `number` is a label (`"5"`, `"10.5"`).
 
 ### fetch.py
 
-- `fetch(url, max_bytes, accept)` -> `(final url, content type, bytes)` and `post_json(url, payload, max_bytes)` -> dict; both raise `FetchError` with a German message, `blocked` (401/403/429/503) and `status`. Only http(s), only hosts whose every address is global (the host checked as requests will ask for it), redirects followed by hand (5, each checked; `post_json` follows none), 15 s timeout, size limit, user agent `Mozilla/5.0 (compatible; OphirMangas/1.0; +…)`.
+- `fetch(url, max_bytes, accept)` -> `(final url, content type, bytes)` (the content type carries the server's `charset`, which wins over the page's own) and `post_json(url, payload, max_bytes)` -> dict; both raise `FetchError` with a German message, `blocked` (401/403/429/503) and `status`. Only http(s), only hosts whose every address is global (the host checked as requests will ask for it), redirects followed by hand (5, each checked; `post_json` follows none), 15 s timeout, size limit, user agent `Mozilla/5.0 (compatible; OphirMangas/1.0; +…)`.
 
 ## Dependencies
 

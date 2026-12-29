@@ -70,7 +70,6 @@ def test_the_series_picture_stands_in_for_a_missing_cover(client, anonymous):
     assert anonymous.get(f"/u/sammlung/images/series/{SPY}").status_code == 404, "now the volume's cover is shown"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-43: jede Bildanfrage eines Besuchers baut den ganzen Katalog neu auf, eine Seite mit 200 Covern also 200-mal")
 def test_a_picture_for_a_visitor_does_not_take_the_whole_catalogue(client, anonymous, monkeypatch):
     own(client, 1)
     picture(client, "volumes", 1)

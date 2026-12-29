@@ -26,7 +26,7 @@ from .catalog import (FieldError, clean_edition_fields, clean_series_fields, cle
 from .collection import CONDITIONS, clean_entry_fields
 from .config import APP_NAME, jload, now_iso
 from .preorders import STATUSES, clean_preorder_fields
-from .prices import market_value_sql
+from .prices import market_value_sql, parse_amount, record_price
 from .reading import READING_STATUSES
 from .schema import ensure_user_lists
 from .web import app, db, login_required, user_id
@@ -119,9 +119,14 @@ def csv_response(rows, header, filename):
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";")
     writer.writerow(header)
-    writer.writerows(rows)
+    writer.writerows([text_cell(cell) for cell in row] for row in rows)
     # A BOM, so Excel reads the umlauts as UTF-8.
     return Response("﻿" + buffer.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={filename}"})
+
+
+def text_cell(value):
+    """A text a spreadsheet would run as a formula gets an apostrophe in front."""
+    return f"'{value}" if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 
 
 def money_cell(value):
@@ -323,27 +328,35 @@ def restore(connection, uid, data, series, editions, volumes, strategy):
         if volume_ids[ref] is None:
             volume_ids[ref] = insert_row(connection, "volumes", {**fields, "edition_id": edition_ids[raw["edition_ref"]], **owner})
             changes["volumes"].append(volume_ids[ref])
+            market_value, error = parse_amount(raw.get("market_value"), "Marktwert")
+            if error:
+                raise BackupError(f"Bände: {error}")
+            if market_value is not None:
+                record_price(connection, volume_ids[ref], market_value, note="Aus einer Sicherung", uid=uid)
 
     def ref_of(item, key, ids, what):
         if not isinstance(item, dict) or item.get(key) not in ids:
             raise BackupError(f"{what} verweist auf etwas, das nicht in der Sicherung steht.")
         return ids[item[key]]
 
-    preorder_ids = []
-    for item in data.get("preorders") or []:
+    preorders = {}
+    for index, item in enumerate(data.get("preorders") or []):
         volume_id = ref_of(item, "volume_ref", volume_ids, "Eine Vorbestellung")
         fields, error = clean_preorder_fields({key: item.get(key) for key in PREORDER_FIELDS if key in item})
         if error:
             raise BackupError(f"Vorbestellung: {error}")
-        existing = connection.execute(
-            "SELECT id FROM preorders WHERE user_id=? AND volume_id=? AND shop=? AND ordered_at=? AND order_number=?",
-            (uid, volume_id, fields.get("shop", ""), fields.get("ordered_at", ""), fields.get("order_number", ""))).fetchone()
-        if existing:
-            preorder_ids.append(existing["id"])
+        preorders[index] = ({**fields, "volume_id": volume_id}, item)
+    present = assign(preorders, lambda ref, fields, raw: [(True, dict(row)) for row in connection.execute(
+        "SELECT * FROM preorders WHERE user_id=? AND volume_id=? AND shop=? AND ordered_at=? AND order_number=?",
+        (uid, fields["volume_id"], fields.get("shop", ""), fields.get("ordered_at", ""), fields.get("order_number", "")))])
+    preorder_ids = []
+    for index, (fields, item) in preorders.items():
+        if present[index] is not None:
+            preorder_ids.append(present[index])
             changes["preorders_skipped"] += 1
             continue
-        preorder_id = insert_row(connection, "preorders", {**fields, "user_id": uid, "volume_id": volume_id,
-                                                            "created_at": item.get("created_at") or stamp, "updated_at": stamp})
+        preorder_id = insert_row(connection, "preorders", {**fields, "user_id": uid, "created_at": item.get("created_at") or stamp,
+                                                            "updated_at": stamp})
         for event in item.get("events") or []:
             if isinstance(event, dict) and event.get("kind"):
                 connection.execute("INSERT INTO preorder_events(preorder_id,kind,old_value,new_value,created_at) VALUES(?,?,?,?,?)",
@@ -446,9 +459,7 @@ def undo_import(operation_id):
             continue
         if row.get("preorder_id") and not connection.execute("SELECT 1 FROM preorders WHERE id=?", (row["preorder_id"],)).fetchone():
             row["preorder_id"] = None   # deleted since; the copies stay
-        columns = [key for key in row if key != "id"]
-        connection.execute(f"INSERT INTO collection_entries({','.join(columns)}) VALUES({','.join('?' for _ in columns)})",
-                           [row[key] for key in columns])
+        insert_row(connection, "collection_entries", row)   # under its old id, by which an earlier restore knows it
     for volume_id in changes.get("volumes") or []:
         if not volume_in_use(connection, volume_id):
             connection.execute("DELETE FROM volumes WHERE id=? AND created_by=?", (volume_id, uid))

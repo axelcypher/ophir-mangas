@@ -14,7 +14,7 @@ Self-hosted, multi-user collection manager for manga: a catalogue of series, the
 - Groups side by side: catalogue, collection and wishlists by series, publisher, author, genre, language or target group, each with covers and counts; or single volumes instead of editions
 - Wishlists of whole editions or single volumes, with target prices; preorders from order to arrival, every postponed release logged, arrival booked into the collection
 - Values: what was paid, and a market value history for volumes where it matters; without one a copy counts with its purchase price, else its list price
-- Pictures: downloaded from a link or uploaded as JPEG, PNG, WebP, GIF or AVIF (up to 15 MB), thumbnails made on the server
+- Pictures: downloaded from a link or uploaded as JPEG, PNG, WebP, GIF or AVIF (up to 15 MB and 60 megapixels), thumbnails made on the server
 - Public profile at `/u/<address>`: the collection (optionally the wishlist and the reading status) with covers, readable without signing in, without prices or private data
 - JSON backup and restore (also onto another instance, with undo), CSV export of collection and preorders
 - Duplicate check on entry (ISBN, number and variant, same edition, same series) and, for admins, merging duplicates at every level
@@ -62,6 +62,7 @@ The first start creates the database in the `ophir_mangas_data` volume. There is
 | --- | --- | --- | --- | --- |
 | `SECRET_KEY` | env | Signs the session cookies (and, with the shared sign-in, the `ophir_auth` cookie); gunicorn (the container) does not start without it | none; only `python app.py`, the demo server and the tests fall back to a public development key | yes |
 | `DATABASE_PATH` | env | SQLite file; pictures and thumbnails live in `volume-images/` and `volume-thumbnails/` next to it | `ophir-mangas.db` in the repo root; `/data/ophir-mangas.db` in the image | no |
+| `TZ` | env | Time zone that decides which day is today (order dates, releases, overdue) | `Europe/Berlin` in the image | no |
 | `TRUST_PROXY_HEADERS` | env | `true`, `1` or `yes`: honour `X-Forwarded-For` / `-Proto` / `-Host` / `-Prefix` (client address for the login throttle, `https://` redirect URIs, the path the app is served under) | off | behind a TLS-terminating proxy |
 | `OAUTH_CONFIG_PATH` | env | SSO config file that replaces the Admin UI settings | `/config/oauth.json` | no |
 | `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET`, `OAUTH_DISCOVERY_URL` | env | SSO settings that replace the Admin UI settings (a mounted config file still wins); `OAUTH_CLIENT_ID` switches SSO on. Every other field of [oauth.json.example](oauth.json.example) works the same way, e.g. `OAUTH_PROVIDER_NAME`, `OAUTH_ACCOUNT_MATCHING` | none | no |

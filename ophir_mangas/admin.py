@@ -10,7 +10,7 @@ from werkzeug.security import generate_password_hash
 from .catalog import (edition_in_use, edition_name, find_edition_duplicate, find_volume_duplicate, fold_key, number_label, series_in_use,
                       volume_in_use)
 from .config import OAUTH_CONFIG_DEFAULTS, OAUTH_CONFIG_PATH, jload, now_iso
-from .web import admin_required, app, db, user_id
+from .web import admin_required, app, db, start_session, user_id
 from .schema import ensure_user_lists
 from .auth import resolve_oauth_config
 from .shared_auth import refuse_when_slave
@@ -118,6 +118,8 @@ def admin_update_user(target_id):
         return jsonify({"error": "Keine Änderungen übermittelt."}), 400
     db().execute(f"UPDATE users SET {','.join(fields)} WHERE id=?", (*values, target_id))
     db().commit()
+    if target_id == user_id():
+        start_session(target_id)   # a new password ends every session but this one
     return jsonify({"saved": True})
 
 
@@ -191,8 +193,8 @@ def admin_catalog_overview():
                 f"{row['series_id']}:{fold_key(row['language'], row['publisher'], row['label'], row['format'])}"]),
             "volumes": volume_groups,
         },
-        "unused": {"series": [row["id"] for row in series if not row["editions"]],
-                   "editions": [row["id"] for row in editions if not row["volumes"] and not row["owners"]]},
+        "unused": {"series": [row["id"] for row in series if not row["editions"] and not series_in_use(connection, row["id"])],
+                   "editions": [row["id"] for row in editions if not row["volumes"] and not edition_in_use(connection, row["id"])]},
     })
 
 

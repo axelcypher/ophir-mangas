@@ -9,7 +9,7 @@ from flask import jsonify, request
 
 from .catalog import FieldError, clean_series_fields, find_series_duplicate, image_fields, insert_row, is_admin, series_in_use, update_row
 from .config import jload, now_iso
-from .images import change_image, try_image
+from .images import NO_IMAGE, change_image
 from .listing import Account, edition_items, edition_stats
 from .web import app, db, login_required, user_id
 
@@ -79,10 +79,11 @@ def duplicate_answer(duplicate):
 
 
 def create_series_row(connection, fields, uid):
-    """Inserts a series (fields already clean) and fetches its picture; (id, image error)."""
+    """Fetches the picture of a series (fields already clean), then inserts it; (id, image error)."""
+    image_error = change_image(NO_IMAGE, fields)
     stamp = now_iso()
     series_id = insert_row(connection, "series", {**fields, "created_by": uid, "created_at": stamp, "updated_at": stamp})
-    return series_id, try_image(connection, "series", series_id, fields.get("image_url"))
+    return series_id, image_error
 
 
 @app.post("/api/series")

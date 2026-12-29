@@ -28,15 +28,21 @@ def collection_value_sql(entry="c", volume="v"):
             f"CASE WHEN {volume}.currency='{CURRENCY}' THEN {volume}.list_price END, 0))")
 
 
-def parse_amount(value, field="Betrag", allow_none=True):
+def parse_amount(value, field="Betrag", allow_none=True, any_currency=False):
     """A money amount from a form, typed as Germans and others do: 189,90 / 189.90 / 1.299,00 /
-    1,299.00 / 19.800 (thousands, as yen prices are written). (value, error)."""
+    1,299.00 / 19.800 (thousands, as yen prices are written). (value, error). Amounts are in euros
+    and another currency's sign is refused, unless the form names the currency (`any_currency`)."""
     if value in (None, ""):
         return (None, None) if allow_none else (None, f"{field} fehlt.")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         text = repr(float(value))
     else:
-        text = re.sub(r"[\s€¥$£]|EUR|JPY|USD", "", str(value), flags=re.I)
+        text = re.sub(r"[\s€]|EUR", "", str(value), flags=re.I)
+        without_sign = re.sub(r"[¥$£]|JPY|USD", "", text, flags=re.I)
+        if any_currency:
+            text = without_sign
+        elif text != without_sign:
+            return None, f"{field} bitte in Euro angeben."
         if re.fullmatch(r"-?\d{1,3}([.,]\d{3})+", text):                  # 19.800 / 1,299: groups of thousands
             text = re.sub(r"[.,]", "", text)
         elif "," in text and "." in text:                                   # the last mark is the decimal one

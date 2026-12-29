@@ -72,7 +72,6 @@ def test_a_wrong_amount_leaves_nothing_behind(euro_field):
     assert euro_field.stored() == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BUG OM-19: ¥ und $ werden still gestrichen, Yen und Dollar stehen danach als ebenso viele Euro da")
 def test_an_amount_in_another_currency_is_not_taken_for_euros(euro_field):
     taken = [typed for typed in ("¥528", "528 JPY", "$9.99", "£45") if euro_field.type(typed).status_code != 400]
     assert (taken, euro_field.stored()) == ([], [])

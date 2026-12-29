@@ -120,9 +120,9 @@ function wireGrid(grid){
 
 function defaultListId(){return state.boot.watchlists.find(list=>list.is_default)?.id}
 
-// The heart on a tile always means the default list: a whole edition, or one volume.
+// The heart means the default list, on a tile of a wishlist that list: a whole edition, or one volume.
 async function toggleWish(kind,id,button){
-  const listId=defaultListId(),active=button?.classList.contains('active');
+  const listId=button?.closest?.('#watch-grid')?state.watchlistId:defaultListId(),active=button?.classList.contains('active');
   const field=kind==='editions'?'edition_id':'volume_id';
   try{
     if(active){
@@ -138,7 +138,11 @@ async function toggleWish(kind,id,button){
     refreshCounts();
     if(state.route==='watchlist')renderWatchlist(state.watchlistId);
     reloadDialogs();
-  }catch(error){toast(error.message)}
+  }catch(error){
+    // Wished on another list only: the dialog shows which.
+    if(active&&error.status===404)openWishDialog(kind,id);
+    else toast(error.message);
+  }
 }
 const toggleEditionWish=(id,button)=>toggleWish('editions',id,button);
 const toggleVolumeWish=(id,button)=>toggleWish('volumes',id,button);
@@ -507,6 +511,12 @@ function compactNumbers(numbers){
   return parts.join(', ');
 }
 
+// Keeps a dialog's save button from being pressed again while it saves.
+async function whileDisabled(button,save){
+  button.disabled=true;
+  try{await save()}finally{button.disabled=false}
+}
+
 // Owning many volumes of an edition at once, e.g. bringing an existing shelf in: the numbers the
 // catalogue lacks are created first, then a copy of each standard volume is added.
 function openOwnRange(edition){
@@ -524,14 +534,15 @@ function openOwnRange(edition){
     <p class="muted">Bände, die noch nicht im Katalog sind, werden mit dem Listenpreis der Ausgabe angelegt. Was du schon hast, bekommt kein zweites Exemplar.</p>
     <div class="dl-modal-actions"><button type="button" class="secondary-button" data-dialog-close>Abbrechen</button><span class="spacer"></span><button type="button" class="primary-button" id="own-range-save">Hinzufügen</button></div>`});
   $$('[data-dialog-close]',modal).forEach(button=>button.onclick=closeDialog);
-  $('#own-range-save',modal).onclick=async()=>{
+  $('#own-range-save',modal).onclick=event=>whileDisabled(event.currentTarget,async()=>{
     const {numbers,...fields}=fieldValues(modal);
     const wanted=parseNumbers(numbers);
     if(!wanted?.length){toast('Bitte Bandnummern angeben, z. B. 1-12, 14.');return}
     try{
-      const catalogued=new Set(edition.volumes.map(volume=>volume.number));
-      for(const number of wanted.filter(number=>!catalogued.has(number))){
-        if(Number.isInteger(number))await post(`/api/editions/${edition.id}/volumes`,{from:number,to:number});
+      const catalogued=new Set(edition.volumes.map(volume=>volume.number)),plain=new Set(edition.volumes.filter(volume=>!volume.variant).map(volume=>volume.number));
+      for(const number of wanted.filter(number=>!plain.has(number)&&!owned.has(number))){
+        // The run leaves out a number the catalogue has as a special edition only.
+        if(Number.isInteger(number)&&!catalogued.has(number))await post(`/api/editions/${edition.id}/volumes`,{from:number,to:number});
         else await post('/api/volumes',{edition_id:edition.id,number});
       }
       const fresh=await api(`/api/editions/${edition.id}`);
@@ -540,7 +551,7 @@ function openOwnRange(edition){
       await post('/api/collection',{volume_ids:ids,...fields});
       closeDialog();toast(`${plural(ids.length,'Band','Bände')} zur Sammlung hinzugefügt`);afterChange();
     }catch(error){toast(error.message)}
-  };
+  });
 }
 
 function openReadThrough(edition){
@@ -730,7 +741,7 @@ function wireVolumeTab(volume){
   $$('[data-delete-entry]',body).forEach(button=>button.onclick=async()=>{
     try{
       const {deleted}=await del(`/api/collection/${button.dataset.deleteEntry}`);
-      toast('Exemplar entfernt','Rückgängig',async()=>{const {id,user_id,created_at,updated_at,preorder_id,...fields}=deleted;await post('/api/collection',fields);afterChange()});
+      toast('Exemplar entfernt','Rückgängig',async()=>{const {id,user_id,created_at,updated_at,...fields}=deleted;await post('/api/collection',fields);afterChange()});
       afterChange();
     }catch(error){toast(error.message)}
   });
@@ -802,14 +813,14 @@ async function openEntryDialog(volume,entry=null){
     ${datalist('shop-suggestions',suggestions.shop)}${datalist('location-suggestions',suggestions.location)}
     <div class="dl-modal-actions"><button type="button" class="secondary-button" data-dialog-close>Abbrechen</button><span class="spacer"></span><button type="button" class="primary-button" id="entry-save">${entry?'Speichern':'Hinzufügen'}</button></div>`});
   $$('[data-dialog-close]',modal).forEach(button=>button.onclick=closeDialog);
-  $('#entry-save',modal).onclick=async()=>{
+  $('#entry-save',modal).onclick=event=>whileDisabled(event.currentTarget,async()=>{
     const values=fieldValues(modal);
     try{
       if(entry)await patch(`/api/collection/${entry.id}`,values);
       else await post('/api/collection',{volume_id:volume.id,...values});
       closeDialog();toast(entry?'Exemplar gespeichert':'Zur Sammlung hinzugefügt');state.suggestions=null;afterChange();
     }catch(error){toast(error.message)}
-  };
+  });
 }
 
 // ---- Preorders ----------------------------------------------------------------------------------
@@ -828,7 +839,7 @@ async function openPreorderDialog(volume,preorder=null,prefill={}){
       <label class="dl-field"><span>Erwartet</span><input class="dl-control" data-field="expected_release" placeholder="z. B. 2026-03" value="${value('expected_release')}"></label>
       <label class="dl-field"><span>Shop</span><input class="dl-control" data-field="shop" list="preorder-shop-suggestions" value="${value('shop')}"></label>
       <label class="dl-field"><span>Bestellnummer</span><input class="dl-control" data-field="order_number" value="${value('order_number')}"></label>
-      <label class="dl-field"><span>Bestellt am</span><input class="dl-control" data-field="ordered_at" placeholder="heute" value="${value('ordered_at')}"></label>
+      <label class="dl-field"><span>Bestellt am</span><input class="dl-control" data-field="ordered_at" placeholder="${preorder?'':'heute'}" value="${value('ordered_at')}"></label>
       <label class="dl-field"><span>Anzahl</span><input class="dl-control" data-field="quantity" type="number" min="1" max="99" value="${item.quantity}"></label>
       <label class="dl-field"><span>Preis gesamt (€)</span><input class="dl-control" data-field="price" inputmode="decimal" value="${amountValue(item.price)}"></label>
       <label class="dl-field"><span>Versand & Gebühren (€)</span><input class="dl-control" data-field="shipping" inputmode="decimal" value="${amountValue(item.shipping)}"></label>
@@ -842,14 +853,14 @@ async function openPreorderDialog(volume,preorder=null,prefill={}){
     <p class="muted">„Angekommen“ bucht die Exemplare als neu (Erstauflage) in die Sammlung, mit dem Preis je Stück inklusive Versand.</p>
     <div class="dl-modal-actions">${preorder?'<button type="button" class="secondary-button danger" id="preorder-delete">Löschen</button>':'<button type="button" class="secondary-button" data-dialog-close>Abbrechen</button>'}<span class="spacer"></span><button type="button" class="primary-button" id="preorder-save">${preorder?'Speichern':'Vorbestellung anlegen'}</button></div>`});
   $$('[data-dialog-close]',modal).forEach(button=>button.onclick=closeDialog);
-  $('#preorder-save',modal).onclick=async()=>{
+  $('#preorder-save',modal).onclick=event=>whileDisabled(event.currentTarget,async()=>{
     const values=fieldValues(modal);
     try{
       if(preorder)await patch(`/api/preorders/${preorder.id}`,values);
       else await post('/api/preorders',{volume_id:volume.volume_id??volume.id,...values});
       closeDialog();toast(values.status==='delivered'&&preorder?.status!=='delivered'?'Angekommen – in die Sammlung gebucht':preorder?'Vorbestellung gespeichert':'Vorbestellung angelegt');state.suggestions=null;afterChange();
     }catch(error){toast(error.message)}
-  };
+  });
   $('#preorder-delete',modal)?.addEventListener('click',async()=>{
     if(!confirm('Diese Vorbestellung löschen? Bereits eingebuchte Exemplare bleiben in der Sammlung.'))return;
     try{await del(`/api/preorders/${preorder.id}`);closeDialog();toast('Vorbestellung gelöscht');afterChange()}catch(error){toast(error.message)}
@@ -880,10 +891,11 @@ async function openWishDialog(kind,id){
     const values=fieldValues(modal);
     // The fields show the first list's entry: a list the item is already on only gets what was changed here.
     const changed=Object.fromEntries(Object.entries(values).filter(([key,value])=>value!==shown[key]));
+    let created=null;
     try{
       const newName=$('#wish-new-list',modal).value.trim();
       const chosen=$$('[data-wish-list]',modal).filter(box=>box.checked).map(box=>Number(box.dataset.wishList));
-      if(newName)chosen.push((await post('/api/watchlists',{name:newName})).id);
+      if(newName){created=(await post('/api/watchlists',{name:newName})).id;chosen.push(created)}
       for(const list of state.boot.watchlists){
         if(memberships.has(list.id)&&!chosen.includes(list.id))await del(`/api/watchlists/${list.id}/${kind}/${id}`);
       }
@@ -892,7 +904,11 @@ async function openWishDialog(kind,id){
         if(!memberships.has(listId)||Object.keys(fields).length)await post(`/api/watchlists/${listId}/${kind}`,{[field]:id,...fields});
       }
       closeDialog();toast('Wunschlisten gespeichert');afterChange();
-    }catch(error){toast(error.message)}
+    }catch(error){
+      // The new list comes last: when anything failed it is empty, and its name would be taken the next time.
+      if(created)await del(`/api/watchlists/${created}`).catch(()=>{});
+      toast(error.message);
+    }
   };
 }
 
@@ -943,7 +959,7 @@ function formField(values,[key,label,{wide=false,list=null,placeholder='',option
 }
 const formSection=(title,body)=>`<section class="fig-form-section"><h3>${title}</h3><div class="dl-grid fig-form-grid">${body}</div></section>`;
 const choiceOptions=(entries,empty='–')=>[['',empty],...Object.entries(entries||{})];
-const currencySelect=(value,currencies)=>`<select class="dl-control" data-field="currency" aria-label="Währung">${(currencies||['EUR','JPY','USD']).map(code=>`<option ${(value||'EUR')===code?'selected':''}>${code}</option>`).join('')}</select>`;
+const currencySelect=(value,currencies)=>`<select class="dl-control" data-field="currency" aria-label="Währung">${[...new Set([...(currencies||['EUR','JPY','USD']),value||'EUR'])].map(code=>`<option ${(value||'EUR')===code?'selected':''}>${code}</option>`).join('')}</select>`;
 
 // Saves a form; on a duplicate (409) it says so in the note and offers the existing entry or saving anyway.
 async function saveWithDuplicateCheck(modal,noteSelector,saveFn,{openLabel,openExisting}){

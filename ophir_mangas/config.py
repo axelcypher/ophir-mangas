@@ -48,7 +48,8 @@ def now_iso():
 
 
 def today_iso():
-    return datetime.now(timezone.utc).date().isoformat()
+    """Today on the clock on the wall: the day in the process's time zone (TZ)."""
+    return datetime.now().date().isoformat()
 
 
 def jload(value, default=None):

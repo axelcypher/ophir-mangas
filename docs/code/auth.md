@@ -8,7 +8,7 @@
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET/POST | `/login` | Login page / form (`username`, `password`, optional `next`); success clears the session, sets `user_id` and goes to `next_target()`. 401 on failure. Throttled (see below): the page with 429 and `Retry-After`, the password is not checked. |
+| GET/POST | `/login` | Login page / form (`username`, `password`, optional `next`); success clears the session, sets `user_id` and `password_mark` and goes to `next_target()`. 401 on failure. Throttled (see below): the page with 429 and `Retry-After`, the password is not checked. |
 | GET | `/oauth/login` | Authorization code flow with PKCE; with a signed-in session it is a link flow. Keeps `next` for the callback in `session["oauth_next"]`. |
 | GET | `/oauth/callback` | Checks `state`, exchanges the code, then links (link flow) or signs in, ending at the kept `next`. Errors: `not_configured`, `state_mismatch`, `provider_error`, `no_account`, `already_linked`. |
 | POST | `/logout` | Clears the session; goes to `next` when given, else to `/login`. |
@@ -29,7 +29,7 @@
 | --- | --- | --- |
 | POST | `/api/settings` | Upserts each key into `user_settings` (JSON); `publicProfile` is ignored here. |
 | PATCH | `/api/account` | `display_name`, `username` (3-32 of `a-zA-Z0-9._-`, unique), `email` (unique). |
-| POST | `/api/account/password` | `new_password` (8+); `current_password` unless no local password yet. |
+| POST | `/api/account/password` | `new_password` (8+); `current_password` unless no local password yet. Every other session of the account ends. |
 | POST | `/api/account/oauth/unlink` | Refused while there is no local password. |
 
 ### admin.py (every route `@admin_required`)
@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | GET/POST | `/api/admin/users` | List (with `copies`, open `preorders`, `oauth_linked`, `password_set`, `is_self`) / create (also creates the default wishlist). |
 | PATCH/DELETE | `/api/admin/users/<id>` | Edit fields, role, password, `unlink_oauth` / delete the account with all its data (foreign keys cascade; created catalogue entries and entered market values stay, uncredited). |
-| GET | `/api/admin/catalog` | Every series (`editions`, `owners`) and edition (`name`, `volumes`, `owners`), the volumes in duplicate groups; `duplicates` per level: series with the same folded title, original title or AniList id; editions of one series with the same language, publisher, label and format; volumes with the same ISBN or the same edition, number and variant; `unused` series (no editions) and editions (no volumes, no owners). |
+| GET | `/api/admin/catalog` | Every series (`editions`, `owners`) and edition (`name`, `volumes`, `owners`), the volumes in duplicate groups; `duplicates` per level: series with the same folded title, original title or AniList id; editions of one series with the same language, publisher, label and format; volumes with the same ISBN or the same edition, number and variant; `unused` series without editions and editions without volumes that nobody uses (the check deleting makes). |
 | POST | `/api/admin/catalog/merge` | `{kind: series\|editions\|volumes, source, target}`. Volumes: copies, preorders, market values, wishlist entries and read marks move to `target` (a list or an account that has both keeps the target's). Editions: each volume moves, or is merged into the target's volume with the same ISBN or number and variant; collecting and edition wishes move. Series: each edition moves, or is merged into the target's same edition; reading statuses move (the target's stays). `source` is deleted. |
 | DELETE | `/api/admin/catalog/<series\|editions\|volumes>/<id>` | Only when nothing of it is in use (409); a series or edition goes with what is under it. |
 | GET/POST | `/api/admin/oauth` | SSO settings without the secret, with their `source` / save (refused while they come from a config file or `OAUTH_*` variables; a blank secret keeps the stored one). |
@@ -66,6 +66,7 @@ With `OPHIR_AUTH_MODE` `master` or `slave` (`config.AUTH_MODE`, with `AUTH_PATH`
 - Exactly one SSO provider; `users.oauth_provider` is always `generic`.
 - SSO settings from `OAUTH_*` variables as well as from a file: the homelab renders secrets from Vault into an env file for the container, while a rendered file would belong to the render agent's user (mode `0400`) and be unreadable for the app's.
 - Matching by email includes admin accounts, so it needs the provider's word that it verified the address: only an explicit `email_verified: true` counts (DeckLedger 369946e). A missing claim used to count as verified, which let anyone who could set that address at the provider take over the account. Google sends the claim; Authentik sends `false` from 2025.10 on unless a scope mapping says otherwise; Entra ID and plain OAuth2 providers send none and so never match by email.
+- A session keeps a mark of the account's password (`web.password_mark`, an HMAC of the hash); `drop_ended_session()` ends it once the password is another one, also when an admin sets it. A session from before there were marks takes the current one on its next request. A slave does not check it. In master mode the `ophir_auth` cookie carries no mark: a browser with an ended session loses it, a copied cookie alone works until it expires.
 - No CSRF tokens: forms and API writes rely on `web.reject_cross_site_writes`.
 - The login throttle (DeckLedger 9ead237) keeps its count in SQLite, not in memory, so both gunicorn workers count together and a restart forgives nothing. Counting per username also stops guesses spread over many addresses, at a price: someone who keeps failing for a username keeps its password sign-in blocked (SSO still works). A success forgets only its own address's failures, so a guesser elsewhere gets no fresh allowance from the owner signing in.
 - The seeded `admin`/`admin` account is not forced to change its password; the README says to change it right away.

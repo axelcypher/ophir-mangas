@@ -46,7 +46,7 @@ function partialDate(value){
   if(month)return `${MONTH_NAMES[Number(month)-1]||month} ${year}`;
   return year;
 }
-const thisMonth=()=>new Date().toISOString().slice(0,7);
+const thisMonth=()=>{const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`};
 const plural=(count,one,many)=>`${count} ${count===1?one:many}`;
 const conditionLabel=key=>state.boot?.conditions?.[key]||key;
 const statusLabel=key=>state.boot?.statuses?.[key]||key;
